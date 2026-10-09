@@ -551,9 +551,20 @@ function fmtRequest(r) {
 }
 // ── requests: what a claimed request means and how to complete it ──
 /** The steps that complete a request, with the exact commands (always with --session). */
-function guidance(r, s, effort) {
+function guidance(r, s, effort, loaded) {
   const S = `--session ${s}`
   if (r.kind === 'question') return [`answer with: gr answer ${r.id} ${S} --text "…" [--file P --line N]`]
+  if (r.kind === 'approved') {
+    const c = loaded?.session.pair.compare
+    // the name comes from the repository under review: it goes into a command only when it needs no quoting
+    const branch = c?.kind === 'branch' ? (/^[\w./+@-]+$/.test(c.symbol) && !c.symbol.startsWith('-') ? c.symbol : '<that branch, quoted for the shell>') : null
+    const pr = `gh pr view ${branch ?? '<branch>'} --json number,url,state,isDraft,author,reviewDecision`
+    const skill = `the pull-request step of ${path.join(SKILL, 'SKILL.md')} ("When the reviewer approves")`
+    return [`the reviewer approved this review in the page: answer with a summary of the review, about ten lines, facts only, from this event, gr state ${S} and gr comments ${S} (nothing invented; say what was not covered${r.text ? '; answer the note they left' : ''}): gr answer ${r.id} ${S} --text "…" (it finishes the request and puts the summary in the Conversation)`,
+      !loaded ? `then ${skill}, only if the compare side is a branch (gr state ${S} says): ${pr}`
+        : !branch ? `no pull-request step: the compare side is a ${compareKind(c)}, not a branch`
+          : `then ${skill}; look before answering: ${pr}, run in the repository. An open pull request: end the summary by asking the reviewer what to do with it (approve it on GitHub with the summary, post the summary as a comment only, or leave it; their own pull request: the comment only) and wait for their answer, which comes as a follow-up to ${r.id} or in the terminal. NEVER post to GitHub without that explicit yes. No gh, not signed in, or no open pull request: say nothing about it`]
+  }
   if (r.kind === 'walkthrough') {
     // (a server from before effort levels says nothing about one: the request is then handled as it was)
     if (!effort) return [`write the walkthrough${r.update ? ` (an update: see gr drift ${S})` : ''}, then: gr annotate --file <json> --request ${r.id} ${S}`]
@@ -598,13 +609,70 @@ function threadOf(c, r, questions) {
 }
 /** What was said in a follow-up question's thread before it: the earlier questions of
  *  the thread and their answers, in the order they were written. A question that got no
- *  answer (it failed, or was cancelled) is there on its own. */
+ *  answer (it failed, or was cancelled) is there on its own. A thread that opened with an
+ *  approval starts with that (the reviewer wrote no message for it, so it is put in words
+ *  here), followed by the summary Claude Code answered it with. */
 function earlier(r, loaded) {
   const root = r.threadId ?? r.id
   const all = loaded?.state.requests ?? []
   const at = all.findIndex((x) => x.id === r.id)
   const before = new Set(all.slice(0, at < 0 ? all.length : at).filter((x) => (x.threadId ?? x.id) === root).map((x) => x.id))
-  return (loaded?.state.messages ?? []).filter((m) => before.has(m.requestId)).map((m) => ({ role: m.role, text: m.text }))
+  const first = all.find((x) => x.id === root)
+  const opened = first?.kind === 'approved' && before.has(root) ? [{ role: 'user', text: `(approved this review at ${short(first.approval?.sha)}${first.approval?.uncommitted ? ', with its uncommitted changes' : ''})${first.text ? ` ${first.text}` : ''}` }] : []
+  return [...opened, ...(loaded?.state.messages ?? []).filter((m) => before.has(m.requestId)).map((m) => ({ role: m.role, text: m.text }))]
+}
+/** A compare side's kind in the words the session's instructions use. */
+const compareKind = (side) => (side.kind === 'branch' ? 'branch' : side.kind === 'worktree' ? 'working tree' : 'commit')
+/** What an `approved` request carries besides the note, so that the summary states facts:
+ *  what was approved, what was compared, and where the review stands, counted from its
+ *  state. `review` is null when the review could not be read just now (`gr state` has it). */
+function approvalFacts(r, loaded) {
+  const a = r.approval ?? {}
+  const approved = { sha: a.sha ?? null, uncommitted: Boolean(a.uncommitted) }
+  if (!loaded) return { approved, review: null }
+  const st = loaded.state
+  const pair = loaded.session.pair
+  // withdrawn since, or the code has changed since: the summary is of the approved state all the same, and says so
+  approved.current = Boolean(loaded.approved) && loaded.approvalHash === a.hash
+  const count = (list, key) => { const n = {}; for (const x of list) n[key(x)] = (n[key(x)] ?? 0) + 1; return n }
+  const iteration = st.iterations?.at(-1)?.n ?? 0
+  // a walkthrough question is open until an answer to it has an outcome (as the page counts them)
+  const decided = (q) => st.comments.some((c) => c.anchor.kind === 'question' && c.anchor.questionId === q.id && c.iteration >= iteration && c.status === 'resolved')
+  // review comments: not the answers to the walkthrough's questions, which are counted as those
+  const comments = st.comments.filter((c) => c.anchor.kind !== 'question')
+  const bugs = comments.filter((c) => c.finding === 'bug')
+  const sections = st.walkthrough?.sections ?? []
+  const level = loaded.session.effort ?? DEFAULT_EFFORT
+  return {
+    approved,
+    compare: { ref: pair.compare.symbol, kind: compareKind(pair.compare) },
+    base: { ref: pair.base.symbol, kind: pair.base.kind === 'empty' ? 'root' : compareKind(pair.base) },
+    review: {
+      files: { total: loaded.files.length, viewed: loaded.files.filter((f) => f.viewed === 'viewed').length, changedSinceViewed: loaded.files.filter((f) => f.viewed === 'changed').length },
+      sections: st.walkthrough ? { total: sections.length, reviewed: sections.filter((x) => st.reviewedSections.includes(x.id)).length } : null,
+      comments: { total: comments.length, byStatus: count(comments, (c) => c.status), open: comments.filter((c) => ['queued', 'sent', 'answered'].includes(c.status)).map((c) => c.id) },
+      outcomes: count(comments.filter((c) => c.resolution), (c) => c.resolution.verdict),
+      openQuestions: (st.walkthrough?.questions ?? []).filter((q) => !decided(q)).length,
+      bugFindings: { total: bugs.length, byStatus: count(bugs, (c) => c.status) },
+      factCheck: st.factCheck ? { statementsThatDoNotHold: st.factCheck.rows.length } : null,
+      effort: { level, parts: effortStatus(loaded).map((p) => ({ part: p.part, included: p.included, done: Boolean(p.mark), current: p.current, model: p.mark?.model || null })) }
+    }
+  }
+}
+/** The same for a person reading `gr wait`. */
+function approvalLines(r, loaded) {
+  const f = approvalFacts(r, loaded)
+  const tally = (n) => Object.entries(n).map(([k, v]) => `${v} ${k === 'queued' ? 'pending' : k}`).join(', ') || 'none'
+  const lines = [`the reviewer approved this review in the page, at ${short(f.approved.sha)}${f.approved.uncommitted ? ' with its uncommitted changes' : ''}${f.approved.current === false ? ' (that approval does not cover the state as it is now: withdrawn, or the code changed since)' : ''}`]
+  if (r.text) lines.push(`their note: ${r.text}`)
+  const v = f.review
+  if (!v) return [...lines, '(the review could not be read just now: see gr state and gr comments for what it holds)']
+  lines.push(`compared: ${f.compare.ref} (${f.compare.kind}) against ${f.base.ref}`)
+  lines.push(`files viewed: ${v.files.viewed}/${v.files.total}${v.files.changedSinceViewed ? ` (${v.files.changedSinceViewed} more changed since they were viewed)` : ''} · sections reviewed: ${v.sections ? `${v.sections.reviewed}/${v.sections.total}` : 'no walkthrough'}`)
+  lines.push(`comments: ${v.comments.total}${v.comments.total ? ` (${tally(v.comments.byStatus)})` : ''}${v.comments.open.length ? ` · still open: ${v.comments.open.join(', ')}` : ''} · outcomes recorded: ${tally(v.outcomes)}`)
+  lines.push(`open questions: ${v.openQuestions} · bug findings: ${v.bugFindings.total}${v.bugFindings.total ? ` (${tally(v.bugFindings.byStatus)})` : ''} · fact check: ${v.factCheck ? `${v.factCheck.statementsThatDoNotHold} statement(s) do not hold` : 'none stored'}`)
+  lines.push(`effort ${v.effort.level}: ${v.effort.parts.filter((p) => p.included || p.done).map((p) => `${p.part} ${!p.done ? 'NOT done' : `done${p.current ? '' : ' for an earlier state of the code'} (${p.model || 'model not recorded'})`}${p.included ? '' : ', not part of this level'}`).join(' · ')}`)
+  return lines
 }
 /** One request as a single JSON-able object (a line of `gr listen`). `loaded` is the
  *  review it belongs to, when the kind needs it. */
@@ -624,8 +692,9 @@ function requestEvent(item, loaded) {
     ev.commit = Boolean(r.commit); ev.editable = r.editable !== false
     if (ev.editable && loaded?.apply.workdir) ev.workdir = loaded.apply.workdir
   }
+  if (r.kind === 'approved') Object.assign(ev, approvalFacts(r, loaded))
   if (item.comments?.length) ev.comments = item.comments.map((c) => threadOf(c, r, loaded?.state.walkthrough?.questions))
-  ev.do = guidance(r, s, item.effort).join(' · ')
+  ev.do = guidance(r, s, item.effort, loaded).join(' · ')
   return ev
 }
 /** The same request for a person reading `gr wait`. */
@@ -651,6 +720,8 @@ function printRequest(item, loaded) {
     }
     out(`  ${r.text}`)
     if (r.anchor) out(`  about: ${anchorLabel(r.anchor)}${r.anchor.lineContent != null ? ` — ${JSON.stringify(r.anchor.lineContent)}` : ''}`)
+  } else if (r.kind === 'approved') {
+    for (const line of approvalLines(r, loaded)) out(`  ${line}`)
   } else if (r.kind === 'apply') {
     out(`  commit: ${r.commit ? 'yes' : 'no'}`)
     if (r.text) out(`  steer: ${r.text}`)
@@ -666,7 +737,7 @@ function printRequest(item, loaded) {
       out(`  [${c.id}] question ${c.anchor.questionId ?? '?'}: ${q?.text ?? '(question no longer in the walkthrough)'}\n      answer: ${c.text}`)
     }
   }
-  for (const line of guidance(r, s, item.effort)) out(`  ${line}`)
+  for (const line of guidance(r, s, item.effort, loaded)) out(`  ${line}`)
   if (r.kind !== 'question') out(`  during long work, report with: gr progress ${r.id} --session ${s} "…" (it exits 130 if the reviewer cancelled)`)
 }
 /** A request-scoped call: a server-side "cancelled" becomes exit code 130. */
@@ -1207,7 +1278,8 @@ const commands = {
         if (item.resumed && (item.yours || !OWNER) && delivered.has(key)) continue
         delivered.add(key)
         // (a follow-up question needs the review too: its thread so far is read from it)
-        if ((item.request.kind === 'apply' || item.request.kind === 'decisions' || item.request.follows) && !loaded.has(item.sessionId)) {
+        // (and an approval: what the review holds is counted from it)
+        if ((item.request.kind === 'apply' || item.request.kind === 'decisions' || item.request.kind === 'approved' || item.request.follows) && !loaded.has(item.sessionId)) {
           const load = () => rpcAt(port, 'loadSession', [item.sessionId]).catch(() => null)
           loaded.set(item.sessionId, await load() ?? await sleep(300).then(load))      // once more: the request is claimed and will not be printed again
         }

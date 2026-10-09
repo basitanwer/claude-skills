@@ -288,8 +288,19 @@ function liveRequest(s, id) {
 function threadRoot(s, id) {
   const q = s.state.requests.find((x) => x.id === id)
   if (!q) throw new Error(`cannot follow up on ${id}: this review has no such request`)
-  if (q.kind !== 'question') throw new Error(`cannot follow up on ${id}: it is a ${q.kind} request, not a question`)
+  // (the summary of an approval is answered like a question, and is followed up like one)
+  if (q.kind !== 'question' && q.kind !== 'approved') throw new Error(`cannot follow up on ${id}: it is a ${q.kind} request, not a question`)
   return s.state.requests.find((x) => x.id === q.threadId) ?? q
+}
+/** What a cancelled `approved` request says when it was the approval that went. */
+const WITHDRAWN = 'approval withdrawn'
+/** Withdraw a request that is still open. Returns whether a session held it: that session
+ *  is told with `request:cancelled`, once the change is saved.
+ *  @param {Session} s @param {ReviewRequest} r @param {string} [why] */
+function cancel(s, r, why) {
+  const wasRunning = r.status === 'running'
+  if (r.status === 'pending' || r.status === 'running') finish(s, r, 'cancelled', why)
+  return wasRunning
 }
 
 // ── RPC handlers (the Api in app/shared/types.ts) ────────────
@@ -444,12 +455,24 @@ const api = {
     for (const r of s.state.factCheck?.rows ?? []) if (r.commentId === cid) delete r.commentId
     save(s); changed(id)
   }),
-  approve: (/** @type {number} */ id) => locked(id, async () => {
+  /** `opts.notify`: the reviewer approved in the page, so the session is told with an
+   *  `approved` request (it answers with a summary of the review). A session that approves
+   *  with `gr approve` on the user's word passes nothing: it knows, and no request is made. */
+  approve: (/** @type {number} */ id, /** @type {{ notify?: boolean, note?: string } | undefined} */ opts) => locked(id, async () => {
     const s = store.get(id)
     const loaded = await load(s)
     if (loaded.refMissing) throw new Error('cannot approve: a side of this comparison no longer resolves')
     const hash = approvalKey(loaded)
-    if (!s.state.approvals.some((a) => a.hash === hash)) s.state.approvals.push({ sha: loaded.headSha, hash, at: now(), signature: loaded.signature })
+    const at = now()
+    const fresh = !s.state.approvals.some((a) => a.hash === hash)
+    if (fresh) s.state.approvals.push({ sha: loaded.headSha, hash, at, signature: loaded.signature })
+    // One request per approval: approving a state that is approved already records nothing
+    // new, so there is nothing new to tell (and never a second request beside an open one).
+    const told = s.state.requests.some((r) => r.kind === 'approved' && r.approval?.hash === hash && (r.status === 'pending' || r.status === 'running'))
+    if (opts?.notify && fresh && !told) {
+      const note = String(opts.note ?? '').trim()
+      s.state.requests.push({ id: store.nextId(s, 'r'), kind: 'approved', status: 'pending', ...(note ? { text: note } : {}), approval: { sha: loaded.headSha, hash, uncommitted: hash !== loaded.headSha }, progress: [], createdAt: at })
+    }
     save(s); changed(id)
     return s.state
   }),
@@ -457,7 +480,12 @@ const api = {
     const s = store.get(id)
     const hash = approvalKey(await load(s))
     s.state.approvals = s.state.approvals.filter((a) => a.hash !== hash)
+    // a summary of that approval nobody has written yet is not owed any more
+    const open = s.state.requests.filter((r) => r.kind === 'approved' && r.approval?.hash === hash && (r.status === 'pending' || r.status === 'running'))
+    const claimed = open.filter((r) => cancel(s, r, WITHDRAWN))
     save(s); changed(id)
+    if (open.length) refreshPresence(id)
+    for (const r of claimed) push('request:cancelled', { sessionId: id, requestId: r.id })
     return s.state
   }),
   approveArtifact: (/** @type {number} */ id, /** @type {string} */ p, /** @type {boolean} */ approved) => locked(id, async () => {
@@ -479,7 +507,7 @@ const api = {
   askResolve: (/** @type {number} */ id, /** @type {string} */ rid, /** @type {boolean} */ resolved) => locked(id, async () => {
     const s = store.get(id)
     const root = s.state.requests.find((x) => x.id === String(rid))
-    if (!root || root.kind !== 'question') throw new Error(`this review has no question ${rid}`)
+    if (!root || (root.kind !== 'question' && root.kind !== 'approved')) throw new Error(`this review has no question ${rid}`)
     if (root.threadId) throw new Error(`${rid} is a follow-up: a thread is resolved by its first question, ${root.threadId}`)
     // a thread Claude Code still owes an answer in stays open: the answer would arrive in a folded thread
     const open = s.state.requests.some((r) => (r.threadId ?? r.id) === root.id && (r.status === 'pending' || r.status === 'running'))
@@ -550,8 +578,7 @@ const api = {
     const s = store.get(id)
     const r = s.state.requests.find((x) => x.id === rid)
     if (!r) throw new Error(`no request ${rid}`)
-    const wasRunning = r.status === 'running'
-    if (r.status === 'pending' || r.status === 'running') finish(s, r, 'cancelled')
+    const wasRunning = cancel(s, r)
     save(s); changed(id); refreshPresence(id)
     if (wasRunning) push('request:cancelled', { sessionId: id, requestId: r.id })
     return r
@@ -658,14 +685,15 @@ const api = {
     const text = String(input?.text ?? '').trim()
     if (!text) throw new Error('a message needs text')
     const r = input.requestId ? liveRequest(s, String(input.requestId)) : null
-    if (r && r.kind !== 'question') throw new Error(`request ${r.id} is a ${r.kind} request, not a question`)
+    // (an approval is answered too: with the summary of the review)
+    if (r && r.kind !== 'question' && r.kind !== 'approved') throw new Error(`request ${r.id} is a ${r.kind} request, not a question`)
     const loaded = input.actions?.length ? await load(s) : null
     const actions = []
     for (const a of input.actions ?? []) actions.push(await checkAction(s, /** @type {any} */ (loaded), a))
     /** @type {import('../shared/types.ts').Message} */
     const m = { id: store.nextId(s, 'm'), role: 'agent', text, at: now(), ...(r ? { requestId: r.id } : {}), ...(actions.length ? { actions } : {}) }
     s.state.messages.push(m)
-    if (r) { finish(s, r, 'done'); notify(id, 'Claude Code answered', text.slice(0, 120)) }
+    if (r) { finish(s, r, 'done'); notify(id, r.kind === 'approved' ? 'Claude Code summarized your review' : 'Claude Code answered', text.slice(0, 120)) }
     save(s); changed(id); refreshPresence(id)
     // The first focus/tour is also sent to the open tabs. With an answer the page offers it
     // ("Show") instead of moving: the reviewer asked from somewhere and is still reading there.

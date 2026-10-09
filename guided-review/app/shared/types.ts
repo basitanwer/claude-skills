@@ -305,19 +305,26 @@ export interface Message {
 }
 
 /** Work the reviewer asked the attached Claude Code session to do, from the UI. */
-export type RequestKind = 'walkthrough' | 'question' | 'apply' | 'decisions' | 'visualize'
+export type RequestKind = 'walkthrough' | 'question' | 'apply' | 'decisions' | 'visualize' | 'approved'
 export type RequestStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled'
 export interface ReviewRequest {
   id: string
   kind: RequestKind
   status: RequestStatus
-  /** question text, or the reviewer's steer for walkthrough / apply / visualize */
+  /** question text, or the reviewer's steer for walkthrough / apply / visualize, or the note left with an approval */
   text?: string
+  /** approved: the approval the reviewer gave in the page, which the session answers with a
+   *  summary of the review. `sha` is the compare commit, `hash` what the approval is recorded
+   *  under (`Approval.hash`), `uncommitted` whether uncommitted changes were part of it. Made
+   *  by `approve` with `notify`, never by `requestCreate`. */
+  approval?: { sha: string; hash: string; uncommitted: boolean }
   anchor?: CommentAnchor
-  /** question: the question this one follows up on, asked from that question's thread */
+  /** question: the question this one follows up on, asked from that question's thread
+   *  (or the `approved` request whose summary it replies to) */
   follows?: string
   /** question: the thread a follow-up belongs to, as the id of the thread's first question
-   *  (a follow-up to a follow-up stays in it). Absent on a first question, which is its own thread. */
+   *  or of the `approved` request it opened with (a follow-up to a follow-up stays in it).
+   *  Absent on a first question, which is its own thread. */
   threadId?: string
   /** apply / decisions: the comments handed over (new comments and threads with new replies) */
   commentIds?: string[]
@@ -495,7 +502,10 @@ export interface Api {
   commentAdd(sessionId: number, input: { anchor: AnchorInput; text: string; author: 'user' | 'agent'; status?: 'note' | 'queued'; finding?: 'bug' }): Promise<Comment>
   commentUpdate(sessionId: number, id: string, patch: CommentPatch): Promise<Comment>
   commentDelete(sessionId: number, id: string): Promise<void>
-  approve(sessionId: number): Promise<ReviewState>
+  /** Record approval of the exact current state. With `notify` (the page: the reviewer
+   *  approved there) a new approval also makes a pending `approved` request, with `note` as
+   *  its text, so the listening session posts a summary; `gr approve` passes nothing. */
+  approve(sessionId: number, opts?: { notify?: boolean; note?: string }): Promise<ReviewState>
   unapprove(sessionId: number): Promise<ReviewState>
   approveArtifact(sessionId: number, path: string, approved: boolean): Promise<ReviewState>
   setArtifacts(sessionId: number, refs: { role: 'spec' | 'plan'; path: string }[]): Promise<ReviewState>
