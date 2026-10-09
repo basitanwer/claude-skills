@@ -5,7 +5,6 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import path from 'node:path'
 import { git, makeBridge, makeFixture, write } from './helpers.mjs'
 
 let b; let fx; let sid; let l; let r1; let r2; let f1
@@ -81,7 +80,7 @@ test('the listener is handed the approval with what the summary needs: what was 
   // how to complete it, and the pull-request step for a branch
   assert.match(ev.do, new RegExp(`gr answer ${r2.id} --session ${sid} --text "…"`))
   assert.match(ev.do, /answer the note they left/)
-  assert.match(ev.do, /gh pr view feature --json number,url,state,isDraft,author,reviewDecision/)
+  assert.match(ev.do, /the pull-request step of .+SKILL\.md \("When the reviewer approves"\)\. Before answering, in the repository: gh pr view feature --json number,url,state,isDraft,author,reviewDecision\./)
   assert.match(ev.do, /NEVER post to GitHub without that explicit yes/)
   assert.equal((await approvedRequests()).at(-1).status, 'running')
 })
@@ -164,7 +163,6 @@ test('a review that ends at a commit has no pull-request step; gr wait prints th
   const { requests } = b.json(fx.dir, 'wait', '--timeout', '5', '--session', String(fixed))
   const ev = requests.find((x) => x.id === r.id)
   assert.deepEqual([ev.compare.kind, ev.approved.current, ev.resumed], ['commit', true, true])
-  assert.equal(path.isAbsolute(ev.do.match(/step of (\S+SKILL\.md)/)?.[1] ?? '/'), true)
   b.gr(fx.dir, 'answer', r.id, '--text', 'Approved one commit.', '--session', String(fixed))
   assert.equal((await b.rpc('loadSession', fixed)).state.requests.at(-1).status, 'done')
 })

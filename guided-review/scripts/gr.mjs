@@ -561,9 +561,9 @@ function guidance(r, s, effort, loaded) {
     const pr = `gh pr view ${branch ?? '<branch>'} --json number,url,state,isDraft,author,reviewDecision`
     const skill = `the pull-request step of ${path.join(SKILL, 'SKILL.md')} ("When the reviewer approves")`
     return [`the reviewer approved this review in the page: answer with a summary of the review, about ten lines, facts only, from this event, gr state ${S} and gr comments ${S} (nothing invented; say what was not covered${r.text ? '; answer the note they left' : ''}): gr answer ${r.id} ${S} --text "…" (it finishes the request and puts the summary in the Conversation)`,
-      !loaded ? `then ${skill}, only if the compare side is a branch (gr state ${S} says): ${pr}`
+      !loaded ? `with it goes ${skill}, only if the compare side is a branch (gr state ${S} says). Before answering, in the repository: ${pr}`
         : !branch ? `no pull-request step: the compare side is a ${compareKind(c)}, not a branch`
-          : `then ${skill}; look before answering: ${pr}, run in the repository. An open pull request: end the summary by asking the reviewer what to do with it (approve it on GitHub with the summary, post the summary as a comment only, or leave it; their own pull request: the comment only) and wait for their answer, which comes as a follow-up to ${r.id} or in the terminal. NEVER post to GitHub without that explicit yes. No gh, not signed in, or no open pull request: say nothing about it`]
+          : `with it goes ${skill}. Before answering, in the repository: ${pr}. An open pull request: end the summary by asking the reviewer what to do with it (approve it on GitHub with the summary, post the summary as a comment only, or leave it; their own pull request: the comment only) and wait for their answer, which comes as a follow-up to ${r.id} or in the terminal. NEVER post to GitHub without that explicit yes. No gh, not signed in, or no open pull request: say nothing about it`]
   }
   if (r.kind === 'walkthrough') {
     // (a server from before effort levels says nothing about one: the request is then handled as it was)

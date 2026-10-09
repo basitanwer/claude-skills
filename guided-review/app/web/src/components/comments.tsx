@@ -71,8 +71,10 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
   const resolved = useStore((s) => Boolean(s.loaded?.state.resolvedAsks?.includes(root)))
   const resolveAsk = useStore((s) => s.resolveAsk)
   // a thread an approval opened: the approval made in the page, and whether it still stands
-  const approval = requests?.find((r) => r.id === root && r.kind === 'approved')?.approval
-  const stands = useStore((s) => Boolean(approval && s.loaded?.state.approvals.some((a) => a.hash === approval.hash)))
+  const opener = requests?.find((r) => r.id === root && r.kind === 'approved')
+  const approval = opener?.approval
+  // (an approval of the same state given after this one was withdrawn is another approval, with a thread of its own)
+  const stands = useStore((s) => Boolean(opener && approval && s.loaded?.state.approvals.some((a) => a.hash === approval.hash && a.at <= opener.createdAt)))
   // a resolved thread folds away, as a resolved comment does; the reviewer can look into it
   const [shown, setShown] = useState(false)
   // what is being typed is kept outside this component, so neither a background refresh nor the diff being drawn anew loses it
