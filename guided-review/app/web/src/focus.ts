@@ -351,7 +351,11 @@ export function focusQuestion(requestId: string): void {
   const st = useStore.getState()
   const m = st.loaded?.state.messages.find((x) => x.role === 'user' && x.requestId === requestId)
   st.showGuide('conversation')
-  if (!m) return
+  // (an approval's thread opens with no message of the reviewer's: it is found as the thread)
+  if (!m) {
+    if (st.loaded?.state.requests.some((r) => r.id === requestId && r.kind === 'approved')) whenMounted([`[data-gr-approval="${cssq(requestId)}"]`], (el) => { showInPane(el); flash(el) }, 'conversation')
+    return
+  }
   whenMounted([`[data-gr-message="${cssq(m.id)}"]`], (el) => {
     showInPane(el)
     flash(el.querySelector<HTMLElement>('.tl-box') ?? el)

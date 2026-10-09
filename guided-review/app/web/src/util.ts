@@ -371,6 +371,15 @@ export function approvalThreadIds(requests: ReviewRequest[]): Set<string> {
   const roots = new Set(requests.filter((r) => r.kind === 'approved').map((r) => r.id))
   return new Set(requests.filter((r) => roots.has(r.threadId ?? r.id)).map((r) => r.id))
 }
+/** An approval made in the page (its `approved` request), as it is worth now. `stands`:
+ *  the reviewer has not withdrawn it (an approval of the same state given after this one
+ *  was withdrawn is another approval, with a request and a thread of its own). `current`:
+ *  it stands, and the review on screen is in the state it was given for. `gr` tells the
+ *  session the same, by the same rule (`approvalNow` in gr.mjs). */
+export function approvalStanding(r: ReviewRequest, loaded: Pick<LoadedReview, 'state' | 'approved' | 'approvalHash'>): { stands: boolean; current: boolean } {
+  const stands = loaded.state.approvals.some((a) => a.hash === r.approval?.hash && a.at <= r.createdAt)
+  return { stands, current: stands && loaded.approved && loaded.approvalHash === r.approval?.hash }
+}
 /** Where an exchange stands: answered, or what became of its request. */
 export const askStatus = (x: AskExchange): 'answered' | ReviewRequest['status'] | 'unknown' => (x.answers.length ? 'answered' : x.request?.status ?? 'unknown')
 
@@ -390,7 +399,7 @@ export function requestTitle(r: ReviewRequest): string {
     }
     case 'decisions': return `Fold ${plural(n, 'decision')} into the walkthrough`
     case 'visualize': return r.update ? 'Redraw the diagrams of this change' : 'Draw this change as diagrams'
-    case 'approved': return 'You approved this review'
+    case 'approved': return `You approved this review at ${short(r.approval?.sha)}`
   }
 }
 

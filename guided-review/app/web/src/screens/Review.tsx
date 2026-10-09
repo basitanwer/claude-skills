@@ -5,7 +5,7 @@ import type {
 import { useStore, typing, SHEET_BELOW, STACK_BELOW, TREE_BESIDE_GUIDE, treeWidthLimits, type Filters } from '../store'
 import { focusAnchor, focusQuestion, followFiles, holdCodePlace, holdPlaces, liftHolds, liftPick, lowerPick, openSection, paneTops, showIfOut, showPick, showSectionHeader, startTour, stayOnScreen, unparkCodePlace, watchPlaces, type Lift, type PaneTops } from '../focus'
 import {
-  ago, anchorKey, anchorLabel, approvalThreadIds, askThreads, baseName, cssq, driftText, EFFORT, narrowingOf, EFFORT_LEVELS, effortTitle, elapsed, focusable, fromEarlier, hasPendingReply, indexComments, isOpen, isUnclaimed, pendingLabel,
+  ago, anchorKey, anchorLabel, approvalStanding, approvalThreadIds, askThreads, baseName, cssq, driftText, EFFORT, narrowingOf, EFFORT_LEVELS, effortTitle, elapsed, focusable, fromEarlier, hasPendingReply, indexComments, isOpen, isUnclaimed, pendingLabel,
   pendingThreads, plural, requestTitle, routeHash, secStyle, short, SIDE_KIND,
   PANES_SETTLED, pickKey, sinceActive, stuckReason, stuckText, symLabel, targetLabel, type CodePick, type DiffMode, type Guide, type Narrowing
 } from '../util'
@@ -258,7 +258,11 @@ function RequestsStrip({ loaded }: { loaded: LoadedReview }) {
   for (const r of loaded.state.requests) if (isOpen(r)) waited.current.add(r.id)
   const since = (r: ReviewRequest): number => Date.now() - Date.parse(r.finishedAt ?? r.createdAt)
   const writing = typing()
-  const rows = loaded.state.requests.filter((r) => isOpen(r) || (!dismissed.includes(r.id) && (
+  // (what became of an approval the reviewer has withdrawn is in its thread: its row would only say "approved" of what is not)
+  const gone = (r: ReviewRequest): boolean => r.kind === 'approved' && !approvalStanding(r, loaded).stands
+  // an approval is summarized by its answer: one finished without it must not read as summarized
+  const summarized = (r: ReviewRequest): boolean => loaded.state.messages.some((m) => m.role === 'agent' && m.requestId === r.id)
+  const rows = loaded.state.requests.filter((r) => isOpen(r) || (!dismissed.includes(r.id) && !gone(r) && (
     r.status === 'failed' ? since(r) < 600_000 || (writing && drawn.current.has(r.id))
       : r.status === 'done' && waited.current.has(r.id) && (since(r) < ANSWERED_FOR || (writing && drawn.current.has(r.id))))))
   drawn.current = new Set(rows.map((r) => r.id))
@@ -279,11 +283,11 @@ function RequestsStrip({ loaded }: { loaded: LoadedReview }) {
         return (
           <div key={r.id} className={'req-row ' + r.status} data-gr-request={r.id} data-gr-request-kind={r.kind} data-gr-request-status={r.status}>
             {isOpen(r) ? <span className="spinner" /> : <Icon name={r.status === 'done' ? 'check' : 'x'} size={14} />}
-            <button className="link strong" title={r.kind === 'approved' ? 'Show it in the Conversation' : r.status !== 'done' ? undefined : r.kind === 'visualize' ? 'Show it in Visualize' : r.kind === 'question' ? 'Show it in the Conversation' : undefined} onClick={() => showGuide(r.kind === 'visualize' ? 'visual' : 'conversation')}>{requestTitle(r)}</button>
+            <button className="link strong" title={r.kind === 'approved' ? 'Show it in the Conversation' : r.status !== 'done' ? undefined : r.kind === 'visualize' ? 'Show it in Visualize' : r.kind === 'question' ? 'Show it in the Conversation' : undefined} onClick={() => (r.kind === 'approved' ? focusQuestion(r.id) : showGuide(r.kind === 'visualize' ? 'visual' : 'conversation'))}>{requestTitle(r)}</button>
             <span className="muted" data-gr="request-state">
               {r.status === 'pending' ? (r.kind === 'approved' ? 'waiting for Claude Code to write the summary' : 'waiting for Claude Code')
                 : r.status === 'running' ? (stuck === 'away' ? `picked up ${elapsed(r.startedAt) || '0s'} ago` : r.kind === 'approved' ? `Claude Code is writing the summary (${elapsed(r.startedAt) || '0s'})` : `working for ${elapsed(r.startedAt) || '0s'}`)
-                  : r.status === 'done' ? (r.kind === 'question' ? 'answered' : r.kind === 'approved' ? 'Claude Code wrote the summary' : 'done') : `failed: ${r.error ?? 'no reason given'}`}
+                  : r.status === 'done' ? (r.kind === 'question' ? 'answered' : r.kind === 'approved' ? (summarized(r) ? 'Claude Code wrote the summary' : 'finished without a summary') : 'done') : `failed: ${r.error ?? 'no reason given'}`}
             </span>
             {why && <span className="label warn" data-gr="request-stuck" data-gr-stuck={stuck} title={why.title}>{why.label}</span>}
             {isOpen(r) && r.progress.length > 0 && <span className="req-progress" title={r.progress.map((p) => p.text).join('\n')}>{r.progress[r.progress.length - 1].text}</span>}
@@ -368,7 +372,7 @@ function GuideRow({ loaded, layout }: { loaded: LoadedReview; layout: Layout }) 
 // ── Review ▾ (GitHub's "Submit review") ───────────────────────
 function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
   const drift = useStore((s) => s.drift)
-  const { request, toggleApprove } = useStore.getState()
+  const { request, toggleApprove, toast } = useStore.getState()
   const { queued, replied, all: pending } = pendingThreads(loaded.state.comments)
   const what = pendingLabel(queued.length, replied.length)
   const editable = loaded.apply.enabled
@@ -376,6 +380,8 @@ function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
   const [note, setNote] = useState('')
   const [commit, setCommit] = useState(false)
   const [busy, setBusy] = useState(false)
+  // an approval that made no request: nobody was told, so the note went nowhere and is kept
+  const [unsent, setUnsent] = useState(false)
   const blocked = pending.length === 0 ? 'There are no pending comments or replies.' : null
   const canApprove = !drift && !loaded.refMissing
   const act = choice === 'send' && blocked ? 'approve' : choice
@@ -391,7 +397,14 @@ function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
         <div className="review-pop">
           <div className="pop-title">Finish your review</div>
           {/* the note goes with what is sent, or with the approval; withdrawing an approval sends nothing */}
-          <textarea name="gr-text" data-gr="review-note" rows={3} value={note} placeholder="Leave a note for Claude Code (optional)" disabled={act === 'approve' && loaded.approved} onChange={(e) => setNote(e.target.value)} />
+          <textarea name="gr-text" data-gr="review-note" rows={3} value={note} placeholder="Leave a note for Claude Code (optional)" disabled={act === 'approve' && loaded.approved && !unsent} onChange={(e) => setNote(e.target.value)} />
+          {unsent && note.trim() && (
+            <div className="away-hint small" data-gr="note-unsent" role="status">
+              The approval is recorded, but Claude Code was not asked for a summary (this state was approved before, or the review server is an older one), so <strong>your note was not sent</strong>. It is kept above.{' '}
+              <button className="link" data-gr="note-as-question" disabled={busy} title="Send the note to Claude Code as a question; its answer appears in the Conversation"
+                onClick={() => { setBusy(true); void request({ kind: 'question', text: note.trim() }).then((r) => { setBusy(false); if (r) { setNote(''); setUnsent(false); close() } }) }}>Send it as a question</button>
+            </div>
+          )}
           <label className={'radio' + (blocked ? ' off' : '')} title={blocked ?? 'Delivered when Claude Code is listening. It answers in each thread and reports an outcome for each comment.'}>
             <input type="radio" name="gr-review-choice" checked={act === 'send'} disabled={Boolean(blocked)} onChange={() => setChoice('send')} />
             <span><strong data-gr="send-label">Send {what} to Claude Code</strong>{blocked && <span className="muted small"> — {blocked}</span>}</span>
@@ -417,9 +430,20 @@ function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
               disabled={busy || (act === 'send' ? Boolean(blocked) : !canApprove)}
               onClick={() => {
                 setBusy(true)
-                const done = (): void => { setBusy(false); setNote(''); close() }
-                if (act === 'send') void request({ kind: 'apply', commentIds: pending.map((c) => c.id), text: note.trim() || undefined, commit: commit && editable }).then(done)
-                else void toggleApprove(loaded.approved ? undefined : note).then(done)
+                // What was typed is cleared only once it has gone somewhere. A call that failed
+                // leaves the note and the menu as they are (the reason is in a toast).
+                const done = (): void => { setBusy(false); setNote(''); setUnsent(false); close() }
+                if (act === 'send') void request({ kind: 'apply', commentIds: pending.map((c) => c.id), text: note.trim() || undefined, commit: commit && editable }).then((r) => (r ? done() : setBusy(false)))
+                else void toggleApprove(loaded.approved ? undefined : note).then((how) => {
+                  if (how === 'told') return done()
+                  setBusy(false)
+                  if (how === 'failed') return
+                  // withdrawing sends nothing: a note being written for the next send stays
+                  if (how === 'withdrawn') { setUnsent(false); return close() }
+                  if (note.trim()) return setUnsent(true)
+                  toast('Approved. This state was approved before, so Claude Code was not asked for a summary again.', 'info')
+                  close()
+                })
               }}
             >
               {act === 'send' ? 'Send to Claude Code' : loaded.approved ? 'Withdraw approval' : 'Approve'}
@@ -1607,7 +1631,13 @@ function ConversationTab({ loaded }: { loaded: LoadedReview }) {
   const entries: { at: string; key: string; node: ReactNode }[] = [
     ...st.messages.filter((m) => !(m.requestId && inApproval.has(m.requestId))).map((m) => ({ at: m.at, key: 'm' + m.id, node: <MessageEntry m={m} request={m.requestId ? byId.get(m.requestId) : undefined} answered={Boolean(m.requestId && answered.has(m.requestId))} /> })),
     ...st.requests.filter((r) => r.kind === 'question' && isOpen(r) && !shown.has(r.id) && !inApproval.has(r.id)).map((r) => ({ at: r.createdAt, key: 'q' + r.id, node: <Box author="user" label="asked" at={r.createdAt}><div className="pre-wrap">{r.text}</div><Progress r={r} /></Box> })),
-    ...st.requests.filter((r) => r.kind === 'approved').map((r) => ({ at: r.createdAt, key: 'r' + r.id, node: <div className="tl-indent"><ApprovalThread r={r} /></div> })),
+    // (one withdrawn before anything was written is a line, as an approval is: there is no exchange to show. The note is kept in it.)
+    ...st.requests.filter((r) => r.kind === 'approved').map((r) => ({
+      at: r.createdAt, key: 'r' + r.id,
+      node: r.status === 'cancelled' && !approvalStanding(r, loaded).stands && !answered.has(r.id)
+        ? <div data-gr-approval-withdrawn={r.id}><Event icon="x" at={r.createdAt}>You approved <span className="mono">{short(r.approval?.sha)}</span>{r.approval?.uncommitted ? ' with its uncommitted changes' : ''} and withdrew it before a summary was written{r.text ? <>. Your note: <span className="pre-wrap">{r.text}</span></> : ''}</Event></div>
+        : <div className="tl-indent"><ApprovalThread r={r} /></div>
+    })),
     ...st.requests.filter((r) => r.kind !== 'question' && r.kind !== 'approved').map((r) => ({
       at: r.createdAt, key: 'r' + r.id,
       node: (

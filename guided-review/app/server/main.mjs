@@ -292,6 +292,13 @@ function threadRoot(s, id) {
   if (q.kind !== 'question' && q.kind !== 'approved') throw new Error(`cannot follow up on ${id}: it is a ${q.kind} request, not a question`)
   return s.state.requests.find((x) => x.id === q.threadId) ?? q
 }
+/** An approval is completed by its answer and by nothing else: the summary of the review,
+ *  which is what the page shows under it and what the reviewer replies to. Finished any
+ *  other way it would read as summarized with no summary there.
+ *  @param {ReviewRequest} r */
+function answeredOnly(r) {
+  if (r.kind === 'approved') throw new Error(`request ${r.id} is an approval: it is completed by its answer, the summary of the review — gr answer ${r.id} --text "…" (or gr fail ${r.id} --text "why" when no summary can be written)`)
+}
 /** What a cancelled `approved` request says when it was the approval that went. */
 const WITHDRAWN = 'approval withdrawn'
 /** Withdraw a request that is still open. Returns whether a session held it: that session
@@ -469,12 +476,17 @@ const api = {
     // One request per approval: approving a state that is approved already records nothing
     // new, so there is nothing new to tell (and never a second request beside an open one).
     const told = s.state.requests.some((r) => r.kind === 'approved' && r.approval?.hash === hash && (r.status === 'pending' || r.status === 'running'))
+    /** @type {ReviewRequest | null} */
+    let made = null
     if (opts?.notify && fresh && !told) {
       const note = String(opts.note ?? '').trim()
-      s.state.requests.push({ id: store.nextId(s, 'r'), kind: 'approved', status: 'pending', ...(note ? { text: note } : {}), approval: { sha: loaded.headSha, hash, uncommitted: hash !== loaded.headSha }, progress: [], createdAt: at })
+      made = { id: store.nextId(s, 'r'), kind: 'approved', status: 'pending', ...(note ? { text: note } : {}), approval: { sha: loaded.headSha, hash, uncommitted: hash !== loaded.headSha }, progress: [], createdAt: at }
+      s.state.requests.push(made)
     }
     save(s); changed(id)
-    return s.state
+    // `request`: the request this call made. Absent when it made none, so that the page can
+    // say so and keep the note the reviewer typed: a note goes only with a request.
+    return made ? { ...s.state, request: made.id } : s.state
   }),
   unapprove: (/** @type {number} */ id) => locked(id, async () => {
     const s = store.get(id)
@@ -626,7 +638,9 @@ const api = {
         // sent again by the reviewer: it goes back to the session that had it, if that one is listening
         const fresh = (/** @type {Req} */ r) => r.status === 'pending' && !(r.wasWith && r.wasWith !== me && ownerConnected(r.wasWith))
         const mine = s.state.requests.filter((r) => fresh(r) || orphaned(r) || again(r))
-        const items = mine.map((r) => ({ sessionId: s.id, effort: s.effort ?? DEFAULT_EFFORT, request: r, resumed: r.status === 'running', yours: r.status === 'running' && Boolean(me) && r.owner === me, comments: s.state.comments.filter((c) => r.commentIds?.includes(c.id)) }))
+        // a reply in an approval's thread says which approval that is, whether or not the review can be read at delivery
+        const opener = (/** @type {Req} */ r) => { const o = r.threadId ? s.state.requests.find((x) => x.id === r.threadId) : null; return o?.kind === 'approved' ? { approvalThread: { request: o.id, at: o.createdAt, ...o.approval } } : {} }
+        const items = mine.map((r) => ({ sessionId: s.id, effort: s.effort ?? DEFAULT_EFFORT, request: r, resumed: r.status === 'running', yours: r.status === 'running' && Boolean(me) && r.owner === me, comments: s.state.comments.filter((c) => r.commentIds?.includes(c.id)), ...opener(r) }))
         let any = false
         for (const r of mine) {
           if (r.status === 'pending') { r.status = 'running'; r.startedAt = now(); delete r.wasWith; any = true }
@@ -672,6 +686,7 @@ const api = {
   requestUpdate: (/** @type {number} */ id, /** @type {string} */ rid, /** @type {any} */ patch) => locked(id, async () => {
     const s = store.get(id)
     const r = liveRequest(s, rid)
+    if (patch?.status === 'done') answeredOnly(r)
     if (patch?.progress) r.progress.push({ at: now(), text: String(patch.progress) })
     if (patch?.status === 'done' || patch?.status === 'failed') {
       finish(s, r, patch.status, patch.status === 'failed' ? String(patch.error || 'failed') : undefined)
@@ -704,6 +719,7 @@ const api = {
     const s = store.get(id)
     const r = requestId ? liveRequest(s, String(requestId)) : null
     if (r?.kind === 'visualize') throw new Error(`request ${r.id} asks for a visual, not for a walkthrough: complete it with gr visualize`)
+    if (r) answeredOnly(r)
     const loaded = await load(s)
     if (loaded.refMissing) throw new Error('a side of this comparison no longer resolves')
     const { walkthrough, warnings, advice } = reconcile(loaded.files, raw)

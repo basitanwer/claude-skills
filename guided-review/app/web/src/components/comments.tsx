@@ -2,7 +2,7 @@ import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useSta
 import type { AnchorInput, Comment, ReviewRequest } from '@shared/types'
 import { useStore } from '../store'
 import { focusAnchor, focusChanged, focusQuestion, showWhole } from '../focus'
-import { ago, anchorLabel, ASK, askExchanges, askStatus, baseName, focusable, fromEarlier, hasPendingReply, isOpen, plural, short } from '../util'
+import { ago, anchorLabel, approvalStanding, ASK, askExchanges, askStatus, baseName, focusable, fromEarlier, hasPendingReply, isOpen, plural, short } from '../util'
 import { Icon, Md, Menu, MenuItem, usePickLink } from './common'
 
 /** Comments indexed by anchor key (see util.indexComments). */
@@ -55,7 +55,7 @@ export function Thread({ c, showAnchor }: { c: Comment; showAnchor?: boolean }) 
  *  thread has, so the reviewer can reply to the summary (it goes to Claude Code as a
  *  follow-up). It is the Question thread, opened by an approval and not by a question. */
 export function ApprovalThread({ r }: { r: ReviewRequest }) {
-  return <AskThread c={{ id: ASK + r.id, text: `Approved ${short(r.approval?.sha)}` }} />
+  return <AskThread c={{ id: ASK + r.id, text: short(r.approval?.sha) }} />
 }
 
 /** A question the reviewer asked Claude Code about this spot, with the answer under it,
@@ -74,7 +74,10 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
   const opener = requests?.find((r) => r.id === root && r.kind === 'approved')
   const approval = opener?.approval
   // (an approval of the same state given after this one was withdrawn is another approval, with a thread of its own)
-  const stands = useStore((s) => Boolean(opener && approval && s.loaded?.state.approvals.some((a) => a.hash === approval.hash && a.at <= opener.createdAt)))
+  const stands = useStore((s) => Boolean(opener && s.loaded && approvalStanding(opener, s.loaded).stands))
+  // it stands, and the code is still what was approved: only then can a yes given here be acted on for GitHub
+  const current = useStore((s) => Boolean(opener && s.loaded && approvalStanding(opener, s.loaded).current))
+  const worth = stands ? (current ? 'Approved' : 'Approved · the code changed since') : 'Approval withdrawn'
   // a resolved thread folds away, as a resolved comment does; the reviewer can look into it
   const [shown, setShown] = useState(false)
   // what is being typed is kept outside this component, so neither a background refresh nor the diff being drawn anew loses it
@@ -94,18 +97,18 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
   if (resolved && !shown && !waiting) {
     const answer = exchanges.flatMap((x) => x.answers).at(-1)
     return (
-      <div className="thread user ask folded" data-gr-ask={root} data-gr-ask-status="resolved" data-gr-folded="true" data-gr-approval={approval ? root : undefined}>
+      <div className="thread user ask folded" data-gr-ask={root} data-gr-ask-status="resolved" data-gr-folded="true" data-gr-approval={approval ? root : undefined} data-gr-approval-stands={approval ? String(stands) : undefined}>
         <div className="thread-main thread-head">
           <Who author="user" />
-          <span className="label resolved" title="You resolved this conversation">{approval ? 'Approval' : 'Question'} · resolved</span>
-          <span className="clip grow muted">{c.text}{answer ? ` — ${answer.text.replace(/\*\*|__|`/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/\s+/g, ' ').slice(0, 200)}` : ''}</span>
+          <span className="label resolved" title="You resolved this conversation">{approval ? (stands ? 'Approval' : 'Approval withdrawn') : 'Question'} · resolved</span>
+          <span className="clip grow muted">{approval ? `${stands ? 'Approved' : 'Was for'} ${c.text}` : c.text}{answer ? ` — ${answer.text.replace(/\*\*|__|`/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/\s+/g, ' ').slice(0, 200)}` : ''}</span>
           <button className="link small nowrap" data-gr="show-resolved" onClick={() => setShown(true)}>Show resolved</button>
         </div>
       </div>
     )
   }
   return (
-    <div className="thread user ask" data-gr-ask={root} data-gr-ask-status={resolved ? 'resolved' : last ? askStatus(last) : 'unknown'} data-gr-approval={approval ? root : undefined}>
+    <div className="thread user ask" data-gr-ask={root} data-gr-ask-status={resolved ? 'resolved' : last ? askStatus(last) : 'unknown'} data-gr-approval={approval ? root : undefined} data-gr-approval-stands={approval ? String(stands) : undefined} data-gr-approval-current={approval ? String(current) : undefined}>
       {exchanges.map((x, i) => {
         const st = askStatus(x)
         // the exchange an approval opened its thread with: what was approved, and the note left with it
@@ -116,7 +119,7 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
               <div className="thread-head">
                 <Who author="user" />
                 {i === 0 && !opened && <span className="label note" title="A question to Claude Code, not a review comment: it is answered here and is not part of what you send with your review">Question</span>}
-                {opened && <span className={'label ' + (stands ? 'resolved' : 'note')} data-gr="approval-label" title={stands ? 'You approved in this page. Claude Code answers with a summary of the review; reply to it below.' : 'You withdrew this approval since.'}>{stands ? 'Approved' : 'Approval withdrawn'}</span>}
+                {opened && <span className={'label ' + (current ? 'resolved' : stands ? 'note' : 'warn')} data-gr="approval-label" title={current ? 'You approved in this page. Claude Code answers with a summary of the review; reply to it below.' : stands ? 'The code has changed since you gave this approval: it does not cover the review as it is now.' : 'You withdrew this approval since.'}>{worth}</span>}
                 <span className="muted">{ago(x.at)}</span>
                 {i === 0 && resolved && <span className="label resolved" title="You resolved this conversation">Resolved</span>}
                 <span className="grow" />
@@ -142,6 +145,8 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
               <div className={'thread-main reply waiting ' + st} data-gr="ask-ended">
                 {st === 'failed' ? <span className="ask-reason">Claude Code could not {opened ? 'write the summary' : 'answer'}: {x.request?.error ?? 'no reason given'}</span>
                   : <span className="muted">{!opened ? 'Cancelled.' : stands ? 'You cancelled the summary. The approval stands.' : 'Withdrawn before the summary was written.'}</span>}
+                {/* an approval cannot be asked again as a question can: say how a summary is asked for */}
+                {opened && stands && <span className="muted small" data-gr="summary-again">For a summary, withdraw the approval and approve again (Review ▾).</span>}
                 {/* the latest exchange only: an earlier one was already asked again, or followed by something else */}
                 {x === last && !opened && <button className="btn sm nowrap" data-gr="ask-again" disabled={busy} title="Send the same question to Claude Code again, in this thread" onClick={() => { setMode('view'); send(x.text, x.id) }}>Ask again</button>}
               </div>
@@ -149,9 +154,15 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
           </Fragment>
         )
       })}
+      {/* (an approval finished without its answer: nothing claims a summary that is not there) */}
+      {approval && last && exchanges.length === 1 && askStatus(last) === 'done' && (
+        <div className="thread-main reply waiting" data-gr="ask-ended"><span className="muted">No summary was written for this approval.{stands ? ' For one, withdraw the approval and approve again (Review ▾).' : ''}</span></div>
+      )}
       {/* an approval nobody summarized has nothing to reply to */}
       {last && !waiting && !(approval && exchanges.length === 1 && last.answers.length === 0) && (
         <div className="thread-foot">
+          {/* a reply here may be meant as a yes for the pull request: say when it cannot be one */}
+          {approval && !current && <div className="away-hint small" data-gr="approval-not-standing">{stands ? 'The code has changed since this approval' : 'You withdrew this approval'}. A reply still reaches Claude Code, but nothing is posted to GitHub for this approval.</div>}
           {mode === 'view' ? (
             <div className="row gap">
               <input name="gr-field" className="reply-stub" data-gr="ask-follow-up" placeholder={approval ? 'Reply to Claude Code…' : 'Ask a follow-up…'} aria-label={approval ? 'Reply to Claude Code' : 'Ask a follow-up'} readOnly onFocus={() => setMode('reply')} />
@@ -168,7 +179,7 @@ function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
               <div className="row gap end">
                 <span className="muted small grow">Goes to Claude Code now, with this thread.</span>
                 <button className="btn sm" onClick={() => setMode('view')}>Cancel</button>
-                <button className="btn sm primary" data-gr="ask-send" disabled={!text.trim() || busy} title="Ask Claude Code in this thread (⌘/Ctrl + Enter). It is delivered when Claude Code is listening; the answer appears here and in Conversation." onClick={submit}>Ask Claude Code</button>
+                <button className="btn sm primary" data-gr="ask-send" disabled={!text.trim() || busy} title="Ask Claude Code in this thread (⌘/Ctrl + Enter). It is delivered when Claude Code is listening; the answer appears here and in Conversation." onClick={submit}>{approval ? 'Reply' : 'Ask Claude Code'}</button>
               </div>
             </>
           )}

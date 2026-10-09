@@ -316,7 +316,8 @@ export interface ReviewRequest {
   /** approved: the approval the reviewer gave in the page, which the session answers with a
    *  summary of the review. `sha` is the compare commit, `hash` what the approval is recorded
    *  under (`Approval.hash`), `uncommitted` whether uncommitted changes were part of it. Made
-   *  by `approve` with `notify`, never by `requestCreate`. */
+   *  by `approve` with `notify`, never by `requestCreate`, and completed only by its answer
+   *  (`messagePost`): `requestUpdate` with `done` and `annotate` refuse it. */
   approval?: { sha: string; hash: string; uncommitted: boolean }
   anchor?: CommentAnchor
   /** question: the question this one follows up on, asked from that question's thread
@@ -504,8 +505,11 @@ export interface Api {
   commentDelete(sessionId: number, id: string): Promise<void>
   /** Record approval of the exact current state. With `notify` (the page: the reviewer
    *  approved there) a new approval also makes a pending `approved` request, with `note` as
-   *  its text, so the listening session posts a summary; `gr approve` passes nothing. */
-  approve(sessionId: number, opts?: { notify?: boolean; note?: string }): Promise<ReviewState>
+   *  its text, so the listening session posts a summary; `gr approve` passes nothing.
+   *  `request` in the result is the id of the request this call made. It is absent when
+   *  none was made (the state was approved already, no `notify`, or a server from before
+   *  the request existed): the note then went nowhere, and the page says so and keeps it. */
+  approve(sessionId: number, opts?: { notify?: boolean; note?: string }): Promise<ReviewState & { request?: string }>
   unapprove(sessionId: number): Promise<ReviewState>
   approveArtifact(sessionId: number, path: string, approved: boolean): Promise<ReviewState>
   setArtifacts(sessionId: number, refs: { role: 'spec' | 'plan'; path: string }[]): Promise<ReviewState>

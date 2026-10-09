@@ -201,8 +201,12 @@ interface Store {
   reload(): Promise<void>
   softReload(): void
   /** Approve this state, or withdraw the approval it has. `note`: what the reviewer wrote
-   *  for Claude Code with an approval; it goes with the request the approval makes. */
-  toggleApprove(note?: string): Promise<void>
+   *  for Claude Code with an approval; it goes with the request the approval makes.
+   *  Resolves to what happened, so that the caller clears the note only once it has gone
+   *  somewhere: `told` (approved, and the request was made, the note with it), `untold`
+   *  (approved, but no request was made: the note went nowhere), `withdrawn`, or `failed`
+   *  (nothing was done; the reason is in a toast). */
+  toggleApprove(note?: string): Promise<'told' | 'untold' | 'withdrawn' | 'failed'>
   toggleArtifactApproval(path: string): Promise<void>
   retarget(ref: string): Promise<void>
 
@@ -795,12 +799,16 @@ export const useStore = create<Store>((set, get) => {
     async toggleApprove(note) {
       const was = get().loaded?.approved
       const id = await get().materialize()
-      if (id == null) return
+      if (id == null) return 'failed'
+      let how: 'told' | 'untold' | 'withdrawn' = 'withdrawn'
       try {
-        // approved here, in the page: the session is told, and answers with a summary of the review
-        await (was ? api.unapprove(id) : api.approve(id, { notify: true, ...(note?.trim() ? { note: note.trim() } : {}) }))
-        await get().reload()          // `approved` is the server's verdict on this exact surface
-      } catch (e) { fail(e) }
+        if (was) await api.unapprove(id)
+        // approved here, in the page: the session is told, and answers with a summary of the review.
+        // The server names the request it made; when it names none, nobody was told.
+        else how = (await api.approve(id, { notify: true, ...(note?.trim() ? { note: note.trim() } : {}) })).request ? 'told' : 'untold'
+      } catch (e) { fail(e); return 'failed' }
+      await get().reload()            // `approved` is the server's verdict on this exact surface
+      return how
     },
 
     async toggleArtifactApproval(path) {
