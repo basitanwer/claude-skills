@@ -351,13 +351,25 @@ export function askThreads(messages: Message[]): Comment[] {
 export interface AskExchange { id: string; text: string; at: string; request?: ReviewRequest; answers: Message[] }
 /** A Question thread as its exchanges, oldest first: the first question (request `root`)
  *  and every follow-up. A follow-up just sent is known as a request a moment before its
- *  message arrives with the next refresh, so those are included from the request. */
+ *  message arrives with the next refresh, so those are included from the request.
+ *  A thread can also open with an approval (an `approved` request): the reviewer wrote no
+ *  message for it, so it comes first, from the request, with the note they left as its
+ *  text and the summary Claude Code answered it with. */
 export function askExchanges(root: string, messages: Message[], requests: ReviewRequest[]): AskExchange[] {
   const mine = requests.filter((r) => r.kind === 'question' && (r.threadId ?? r.id) === root)
   const asked = messages.filter((m) => m.role === 'user' && m.requestId && (m.threadId ?? m.requestId) === root)
-  const out: AskExchange[] = asked.map((m) => ({ id: m.requestId!, text: m.text, at: m.at, request: mine.find((r) => r.id === m.requestId), answers: messages.filter((a) => a.role === 'agent' && a.requestId === m.requestId) }))
+  const answersTo = (id: string): Message[] => messages.filter((a) => a.role === 'agent' && a.requestId === id)
+  const out: AskExchange[] = asked.map((m) => ({ id: m.requestId!, text: m.text, at: m.at, request: mine.find((r) => r.id === m.requestId), answers: answersTo(m.requestId!) }))
   for (const r of mine) if (!out.some((x) => x.id === r.id)) out.push({ id: r.id, text: r.text ?? '', at: r.createdAt, request: r, answers: [] })
+  const approval = requests.find((r) => r.id === root && r.kind === 'approved')
+  if (approval) out.unshift({ id: approval.id, text: approval.text ?? '', at: approval.createdAt, request: approval, answers: answersTo(approval.id) })
   return out
+}
+/** The requests whose exchange shows in an approval's thread (the approval and every reply
+ *  to its summary), so that the Conversation shows each of them once, there. */
+export function approvalThreadIds(requests: ReviewRequest[]): Set<string> {
+  const roots = new Set(requests.filter((r) => r.kind === 'approved').map((r) => r.id))
+  return new Set(requests.filter((r) => roots.has(r.threadId ?? r.id)).map((r) => r.id))
 }
 /** Where an exchange stands: answered, or what became of its request. */
 export const askStatus = (x: AskExchange): 'answered' | ReviewRequest['status'] | 'unknown' => (x.answers.length ? 'answered' : x.request?.status ?? 'unknown')
@@ -378,6 +390,7 @@ export function requestTitle(r: ReviewRequest): string {
     }
     case 'decisions': return `Fold ${plural(n, 'decision')} into the walkthrough`
     case 'visualize': return r.update ? 'Redraw the diagrams of this change' : 'Draw this change as diagrams'
+    case 'approved': return 'You approved this review'
   }
 }
 

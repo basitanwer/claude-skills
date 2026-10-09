@@ -1,5 +1,5 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { AnchorInput, Comment } from '@shared/types'
+import type { AnchorInput, Comment, ReviewRequest } from '@shared/types'
 import { useStore } from '../store'
 import { focusAnchor, focusChanged, focusQuestion, showWhole } from '../focus'
 import { ago, anchorLabel, ASK, askExchanges, askStatus, baseName, focusable, fromEarlier, hasPendingReply, isOpen, plural, short } from '../util'
@@ -50,11 +50,19 @@ export function Thread({ c, showAnchor }: { c: Comment; showAnchor?: boolean }) 
   return c.id.startsWith(ASK) ? <AskThread c={c} /> : <CommentThread c={c} showAnchor={showAnchor} />
 }
 
+/** An approval made in the page, in the Conversation: what was approved and the note left
+ *  with it, the summary Claude Code answers it with, and under that the same box a Question
+ *  thread has, so the reviewer can reply to the summary (it goes to Claude Code as a
+ *  follow-up). It is the Question thread, opened by an approval and not by a question. */
+export function ApprovalThread({ r }: { r: ReviewRequest }) {
+  return <AskThread c={{ id: ASK + r.id, text: `Approved ${short(r.approval?.sha)}` }} />
+}
+
 /** A question the reviewer asked Claude Code about this spot, with the answer under it,
  *  and every follow-up asked from here with its answer: one thread per first question.
  *  The same exchanges are in the Conversation; here they sit beside what they are about.
  *  A follow-up is not a pending comment: like the question, it goes to Claude Code at once. */
-function AskThread({ c }: { c: Comment }) {
+function AskThread({ c }: { c: Pick<Comment, 'id' | 'text'> }) {
   const root = c.id.slice(ASK.length)
   const messages = useStore((s) => s.loaded?.state.messages)
   const requests = useStore((s) => s.loaded?.state.requests)
@@ -62,6 +70,9 @@ function AskThread({ c }: { c: Comment }) {
   const cancel = useStore((s) => s.cancelRequest)
   const resolved = useStore((s) => Boolean(s.loaded?.state.resolvedAsks?.includes(root)))
   const resolveAsk = useStore((s) => s.resolveAsk)
+  // a thread an approval opened: the approval made in the page, and whether it still stands
+  const approval = requests?.find((r) => r.id === root && r.kind === 'approved')?.approval
+  const stands = useStore((s) => Boolean(approval && s.loaded?.state.approvals.some((a) => a.hash === approval.hash)))
   // a resolved thread folds away, as a resolved comment does; the reviewer can look into it
   const [shown, setShown] = useState(false)
   // what is being typed is kept outside this component, so neither a background refresh nor the diff being drawn anew loses it
@@ -81,10 +92,10 @@ function AskThread({ c }: { c: Comment }) {
   if (resolved && !shown && !waiting) {
     const answer = exchanges.flatMap((x) => x.answers).at(-1)
     return (
-      <div className="thread user ask folded" data-gr-ask={root} data-gr-ask-status="resolved" data-gr-folded="true">
+      <div className="thread user ask folded" data-gr-ask={root} data-gr-ask-status="resolved" data-gr-folded="true" data-gr-approval={approval ? root : undefined}>
         <div className="thread-main thread-head">
           <Who author="user" />
-          <span className="label resolved" title="You resolved this conversation">Question · resolved</span>
+          <span className="label resolved" title="You resolved this conversation">{approval ? 'Approval' : 'Question'} · resolved</span>
           <span className="clip grow muted">{c.text}{answer ? ` — ${answer.text.replace(/\*\*|__|`/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/\s+/g, ' ').slice(0, 200)}` : ''}</span>
           <button className="link small nowrap" data-gr="show-resolved" onClick={() => setShown(true)}>Show resolved</button>
         </div>
@@ -92,22 +103,26 @@ function AskThread({ c }: { c: Comment }) {
     )
   }
   return (
-    <div className="thread user ask" data-gr-ask={root} data-gr-ask-status={resolved ? 'resolved' : last ? askStatus(last) : 'unknown'}>
+    <div className="thread user ask" data-gr-ask={root} data-gr-ask-status={resolved ? 'resolved' : last ? askStatus(last) : 'unknown'} data-gr-approval={approval ? root : undefined}>
       {exchanges.map((x, i) => {
         const st = askStatus(x)
+        // the exchange an approval opened its thread with: what was approved, and the note left with it
+        const opened = i === 0 ? approval : undefined
         return (
           <Fragment key={x.id}>
             <div className={'thread-main' + (i ? ' reply user' : '')} data-gr-ask-question={x.id}>
               <div className="thread-head">
                 <Who author="user" />
-                {i === 0 && <span className="label note" title="A question to Claude Code, not a review comment: it is answered here and is not part of what you send with your review">Question</span>}
+                {i === 0 && !opened && <span className="label note" title="A question to Claude Code, not a review comment: it is answered here and is not part of what you send with your review">Question</span>}
+                {opened && <span className={'label ' + (stands ? 'resolved' : 'note')} data-gr="approval-label" title={stands ? 'You approved in this page. Claude Code answers with a summary of the review; reply to it below.' : 'You withdrew this approval since.'}>{stands ? 'Approved' : 'Approval withdrawn'}</span>}
                 <span className="muted">{ago(x.at)}</span>
                 {i === 0 && resolved && <span className="label resolved" title="You resolved this conversation">Resolved</span>}
                 <span className="grow" />
                 {i === 0 && resolved && <button className="link small nowrap" onClick={() => setShown(false)}>Hide resolved</button>}
-                {i === 0 && <button className="link small nowrap" data-gr="ask-in-conversation" title="Show this question and its answer in the Conversation" onClick={() => focusQuestion(root)}>In Conversation</button>}
+                {i === 0 && !opened && <button className="link small nowrap" data-gr="ask-in-conversation" title="Show this question and its answer in the Conversation" onClick={() => focusQuestion(root)}>In Conversation</button>}
               </div>
-              <div className="thread-body pre-wrap">{x.text}</div>
+              {opened && <div className="thread-body">You approved this review at <span className="mono">{short(opened.sha)}</span>{opened.uncommitted ? ', with its uncommitted changes' : ''}.</div>}
+              {(x.text || !opened) && <div className="thread-body pre-wrap" data-gr={opened ? 'approval-note' : undefined}>{x.text}</div>}
             </div>
             {x.answers.map((a) => (
               <div key={a.id} className="thread-main reply agent" data-gr-reply="agent">
@@ -117,32 +132,34 @@ function AskThread({ c }: { c: Comment }) {
             ))}
             {(st === 'pending' || st === 'running') && (
               <div className="thread-main reply waiting" data-gr="with-claude">
-                <span className="spinner" /><span className="muted">{st === 'pending' ? 'Waiting for Claude Code to pick this up' : 'Claude Code is answering'} — the answer will appear here</span>
+                <span className="spinner" /><span className="muted">{opened ? (st === 'pending' ? 'Waiting for Claude Code to write the summary' : 'Claude Code is writing the summary') + ' — it will appear here' : (st === 'pending' ? 'Waiting for Claude Code to pick this up' : 'Claude Code is answering') + ' — the answer will appear here'}</span>
                 <span className="grow" /><button className="link small" onClick={() => void cancel(x.id)}>Cancel</button>
               </div>
             )}
             {(st === 'failed' || st === 'cancelled') && (
               <div className={'thread-main reply waiting ' + st} data-gr="ask-ended">
-                {st === 'failed' ? <span className="ask-reason">Claude Code could not answer: {x.request?.error ?? 'no reason given'}</span> : <span className="muted">Cancelled.</span>}
+                {st === 'failed' ? <span className="ask-reason">Claude Code could not {opened ? 'write the summary' : 'answer'}: {x.request?.error ?? 'no reason given'}</span>
+                  : <span className="muted">{!opened ? 'Cancelled.' : stands ? 'You cancelled the summary. The approval stands.' : 'Withdrawn before the summary was written.'}</span>}
                 {/* the latest exchange only: an earlier one was already asked again, or followed by something else */}
-                {x === last && <button className="btn sm nowrap" data-gr="ask-again" disabled={busy} title="Send the same question to Claude Code again, in this thread" onClick={() => { setMode('view'); send(x.text, x.id) }}>Ask again</button>}
+                {x === last && !opened && <button className="btn sm nowrap" data-gr="ask-again" disabled={busy} title="Send the same question to Claude Code again, in this thread" onClick={() => { setMode('view'); send(x.text, x.id) }}>Ask again</button>}
               </div>
             )}
           </Fragment>
         )
       })}
-      {last && !waiting && (
+      {/* an approval nobody summarized has nothing to reply to */}
+      {last && !waiting && !(approval && exchanges.length === 1 && last.answers.length === 0) && (
         <div className="thread-foot">
           {mode === 'view' ? (
             <div className="row gap">
-              <input name="gr-field" className="reply-stub" data-gr="ask-follow-up" placeholder="Ask a follow-up…" aria-label="Ask a follow-up" readOnly onFocus={() => setMode('reply')} />
+              <input name="gr-field" className="reply-stub" data-gr="ask-follow-up" placeholder={approval ? 'Reply to Claude Code…' : 'Ask a follow-up…'} aria-label={approval ? 'Reply to Claude Code' : 'Ask a follow-up'} readOnly onFocus={() => setMode('reply')} />
               {resolved
                 ? <button className="btn sm nowrap" data-gr="ask-unresolve" title="Open this conversation again" onClick={() => { setShown(false); void resolveAsk(root, false) }}>Unresolve conversation</button>
                 : <button className="btn sm nowrap" data-gr="ask-resolve" title="You have your answer: fold this conversation away. Asking a follow-up opens it again." onClick={() => { setShown(false); void resolveAsk(root, true) }}>Resolve conversation</button>}
             </div>
           ) : (
             <>
-              <textarea name="gr-text" autoFocus value={text} rows={3} placeholder="Ask a follow-up…" aria-label="Ask a follow-up"
+              <textarea name="gr-text" autoFocus value={text} rows={3} placeholder={approval ? 'Reply to Claude Code…' : 'Ask a follow-up…'} aria-label={approval ? 'Reply to Claude Code' : 'Ask a follow-up'}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); if (e.key === 'Escape') setMode('view') }}
               />

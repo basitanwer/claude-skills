@@ -1,16 +1,16 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from 'react'
 import type {
-  AnchorInput, Artifact, Comment, FactRow, FileDiff, FocusTarget, LoadedReview, Message, PlanMap, RefSide, ReviewRequest, Section, TourStop, UiAction
+  AnchorInput, Approval, Artifact, Comment, FactRow, FileDiff, FocusTarget, LoadedReview, Message, PlanMap, RefSide, ReviewRequest, Section, TourStop, UiAction
 } from '@shared/types'
 import { useStore, typing, SHEET_BELOW, STACK_BELOW, TREE_BESIDE_GUIDE, treeWidthLimits, type Filters } from '../store'
 import { focusAnchor, focusQuestion, followFiles, holdCodePlace, holdPlaces, liftHolds, liftPick, lowerPick, openSection, paneTops, showIfOut, showPick, showSectionHeader, startTour, stayOnScreen, unparkCodePlace, watchPlaces, type Lift, type PaneTops } from '../focus'
 import {
-  ago, anchorKey, anchorLabel, askThreads, baseName, cssq, driftText, EFFORT, narrowingOf, EFFORT_LEVELS, effortTitle, elapsed, focusable, fromEarlier, hasPendingReply, indexComments, isOpen, isUnclaimed, pendingLabel,
+  ago, anchorKey, anchorLabel, approvalThreadIds, askThreads, baseName, cssq, driftText, EFFORT, narrowingOf, EFFORT_LEVELS, effortTitle, elapsed, focusable, fromEarlier, hasPendingReply, indexComments, isOpen, isUnclaimed, pendingLabel,
   pendingThreads, plural, requestTitle, routeHash, secStyle, short, SIDE_KIND,
   PANES_SETTLED, pickKey, sinceActive, stuckReason, stuckText, symLabel, targetLabel, type CodePick, type DiffMode, type Guide, type Narrowing
 } from '../util'
 import { AwayHint, CopyButton, DiffStat, FileIcon, GuideCtx, Icon, Md, Menu, MenuItem, PresenceDot, ThemeToggle, currentTheme, setTheme, useFitted, usePickLink } from '../components/common'
-import { CommentButton, CommentSlot, CommentsCtx, Composer, STATUS, Thread, Who, useCommentsAt } from '../components/comments'
+import { ApprovalThread, CommentButton, CommentSlot, CommentsCtx, Composer, STATUS, Thread, Who, useCommentsAt } from '../components/comments'
 import { FileBox, hoveredLine } from '../components/diff'
 import { VisualTab } from '../components/visual'
 import { MdDoc, isMarkdown } from '../components/mdfile'
@@ -279,9 +279,11 @@ function RequestsStrip({ loaded }: { loaded: LoadedReview }) {
         return (
           <div key={r.id} className={'req-row ' + r.status} data-gr-request={r.id} data-gr-request-kind={r.kind} data-gr-request-status={r.status}>
             {isOpen(r) ? <span className="spinner" /> : <Icon name={r.status === 'done' ? 'check' : 'x'} size={14} />}
-            <button className="link strong" title={r.status !== 'done' ? undefined : r.kind === 'visualize' ? 'Show it in Visualize' : r.kind === 'question' ? 'Show it in the Conversation' : undefined} onClick={() => showGuide(r.kind === 'visualize' ? 'visual' : 'conversation')}>{requestTitle(r)}</button>
+            <button className="link strong" title={r.kind === 'approved' ? 'Show it in the Conversation' : r.status !== 'done' ? undefined : r.kind === 'visualize' ? 'Show it in Visualize' : r.kind === 'question' ? 'Show it in the Conversation' : undefined} onClick={() => showGuide(r.kind === 'visualize' ? 'visual' : 'conversation')}>{requestTitle(r)}</button>
             <span className="muted" data-gr="request-state">
-              {r.status === 'pending' ? 'waiting for Claude Code' : r.status === 'running' ? `${stuck === 'away' ? 'picked up' : 'working for'} ${elapsed(r.startedAt) || '0s'}${stuck === 'away' ? ' ago' : ''}` : r.status === 'done' ? (r.kind === 'question' ? 'answered' : 'done') : `failed: ${r.error ?? 'no reason given'}`}
+              {r.status === 'pending' ? (r.kind === 'approved' ? 'waiting for Claude Code to write the summary' : 'waiting for Claude Code')
+                : r.status === 'running' ? (stuck === 'away' ? `picked up ${elapsed(r.startedAt) || '0s'} ago` : r.kind === 'approved' ? `Claude Code is writing the summary (${elapsed(r.startedAt) || '0s'})` : `working for ${elapsed(r.startedAt) || '0s'}`)
+                  : r.status === 'done' ? (r.kind === 'question' ? 'answered' : r.kind === 'approved' ? 'Claude Code wrote the summary' : 'done') : `failed: ${r.error ?? 'no reason given'}`}
             </span>
             {why && <span className="label warn" data-gr="request-stuck" data-gr-stuck={stuck} title={why.title}>{why.label}</span>}
             {isOpen(r) && r.progress.length > 0 && <span className="req-progress" title={r.progress.map((p) => p.text).join('\n')}>{r.progress[r.progress.length - 1].text}</span>}
@@ -289,7 +291,7 @@ function RequestsStrip({ loaded }: { loaded: LoadedReview }) {
             {isUnclaimed(r, away) && <span className="away-hint small" data-gr="request-unclaimed" title="In Claude Code run /guided-review --resume — it will pick this up">nothing is listening — run /guided-review --resume</span>}
             {stuck && <button className="btn sm" data-gr="request-retry" title="Put it back in the queue for the next Claude Code session that listens" onClick={() => void retryRequest(r.id)}>Send again</button>}
             {isOpen(r)
-              ? <button className="btn sm" data-gr="request-cancel" onClick={() => void cancelRequest(r.id)}>Cancel</button>
+              ? <button className="btn sm" data-gr="request-cancel" title={r.kind === 'approved' ? 'Cancel the summary. Your approval stands: withdraw it from the Review menu.' : undefined} onClick={() => void cancelRequest(r.id)}>Cancel</button>
               : <button className="icon-btn" aria-label="Dismiss" onClick={() => dismissRequest(r.id)}><Icon name="x" size={14} /></button>}
           </div>
         )
@@ -388,7 +390,8 @@ function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
       {(close) => (
         <div className="review-pop">
           <div className="pop-title">Finish your review</div>
-          <textarea name="gr-text" rows={3} value={note} placeholder="Leave a note for Claude Code (optional)" disabled={act !== 'send'} onChange={(e) => setNote(e.target.value)} />
+          {/* the note goes with what is sent, or with the approval; withdrawing an approval sends nothing */}
+          <textarea name="gr-text" data-gr="review-note" rows={3} value={note} placeholder="Leave a note for Claude Code (optional)" disabled={act === 'approve' && loaded.approved} onChange={(e) => setNote(e.target.value)} />
           <label className={'radio' + (blocked ? ' off' : '')} title={blocked ?? 'Delivered when Claude Code is listening. It answers in each thread and reports an outcome for each comment.'}>
             <input type="radio" name="gr-review-choice" checked={act === 'send'} disabled={Boolean(blocked)} onChange={() => setChoice('send')} />
             <span><strong data-gr="send-label">Send {what} to Claude Code</strong>{blocked && <span className="muted small"> — {blocked}</span>}</span>
@@ -403,7 +406,7 @@ function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
               {loaded.apply.reason === 'frozen-commit' ? 'Fixed commit: Claude Code can answer here but not edit.' : 'The branch is not checked out anywhere: Claude Code can answer here but not edit.'}
             </div>
           )}
-          <label className={'radio' + (canApprove ? '' : ' off')} title={drift ? 'Refresh first: the code changed since you loaded it' : 'Records your approval of exactly this state'}>
+          <label className={'radio' + (canApprove ? '' : ' off')} title={drift ? 'Refresh first: the code changed since you loaded it' : loaded.approved ? 'Withdraws your approval of this state' : 'Records your approval of exactly this state. Claude Code is told, and answers in the Conversation with a summary of the review.'}>
             <input type="radio" name="gr-review-choice" checked={act === 'approve'} disabled={!canApprove} onChange={() => setChoice('approve')} />
             <span><strong>{loaded.approved ? 'Withdraw approval' : 'Approve'}</strong>{drift && <span className="muted small"> — refresh first</span>}</span>
           </label>
@@ -416,7 +419,7 @@ function ReviewMenu({ loaded }: { loaded: LoadedReview }) {
                 setBusy(true)
                 const done = (): void => { setBusy(false); setNote(''); close() }
                 if (act === 'send') void request({ kind: 'apply', commentIds: pending.map((c) => c.id), text: note.trim() || undefined, commit: commit && editable }).then(done)
-                else void toggleApprove().then(done)
+                else void toggleApprove(loaded.approved ? undefined : note).then(done)
               }}
             >
               {act === 'send' ? 'Send to Claude Code' : loaded.approved ? 'Withdraw approval' : 'Approve'}
@@ -1596,10 +1599,16 @@ function ConversationTab({ loaded }: { loaded: LoadedReview }) {
   const byId = useMemo(() => new Map(st.requests.map((r) => [r.id, r])), [st.requests])
   const answered = useMemo(() => new Set(st.messages.filter((m) => m.role === 'agent' && m.requestId).map((m) => m.requestId!)), [st.messages])
   const shown = new Set(st.messages.filter((m) => m.role === 'user' && m.requestId).map((m) => m.requestId!))
+  // An approval made in the page is one thread here: the approval, the summary Claude Code
+  // answers it with, and every reply to that. What belongs to it shows there and nowhere else.
+  const inApproval = useMemo(() => approvalThreadIds(st.requests), [st.requests])
+  // (the approval that made a request is said by its thread, so it has no line of its own)
+  const told = (a: Approval): boolean => st.requests.some((r) => r.kind === 'approved' && r.approval?.hash === a.hash && r.createdAt >= a.at)
   const entries: { at: string; key: string; node: ReactNode }[] = [
-    ...st.messages.map((m) => ({ at: m.at, key: 'm' + m.id, node: <MessageEntry m={m} request={m.requestId ? byId.get(m.requestId) : undefined} answered={Boolean(m.requestId && answered.has(m.requestId))} /> })),
-    ...st.requests.filter((r) => r.kind === 'question' && isOpen(r) && !shown.has(r.id)).map((r) => ({ at: r.createdAt, key: 'q' + r.id, node: <Box author="user" label="asked" at={r.createdAt}><div className="pre-wrap">{r.text}</div><Progress r={r} /></Box> })),
-    ...st.requests.filter((r) => r.kind !== 'question').map((r) => ({
+    ...st.messages.filter((m) => !(m.requestId && inApproval.has(m.requestId))).map((m) => ({ at: m.at, key: 'm' + m.id, node: <MessageEntry m={m} request={m.requestId ? byId.get(m.requestId) : undefined} answered={Boolean(m.requestId && answered.has(m.requestId))} /> })),
+    ...st.requests.filter((r) => r.kind === 'question' && isOpen(r) && !shown.has(r.id) && !inApproval.has(r.id)).map((r) => ({ at: r.createdAt, key: 'q' + r.id, node: <Box author="user" label="asked" at={r.createdAt}><div className="pre-wrap">{r.text}</div><Progress r={r} /></Box> })),
+    ...st.requests.filter((r) => r.kind === 'approved').map((r) => ({ at: r.createdAt, key: 'r' + r.id, node: <div className="tl-indent"><ApprovalThread r={r} /></div> })),
+    ...st.requests.filter((r) => r.kind !== 'question' && r.kind !== 'approved').map((r) => ({
       at: r.createdAt, key: 'r' + r.id,
       node: (
         <>
@@ -1612,7 +1621,7 @@ function ConversationTab({ loaded }: { loaded: LoadedReview }) {
       )
     })),
     ...st.comments.filter(generalComment).map((c) => ({ at: c.createdAt, key: 'c' + c.id, node: <div className="tl-indent"><Thread c={c} showAnchor /></div> })),
-    ...st.approvals.map((a, i) => ({ at: a.at, key: 'a' + i, node: <Event icon="check" at={a.at}>You approved <span className="mono">{short(a.sha)}</span>{a.hash !== a.sha ? ' with its uncommitted changes' : ''}</Event> })),
+    ...st.approvals.filter((a) => !told(a)).map((a, i) => ({ at: a.at, key: 'a' + i, node: <Event icon="check" at={a.at}>You approved <span className="mono">{short(a.sha)}</span>{a.hash !== a.sha ? ' with its uncommitted changes' : ''}</Event> })),
     ...st.iterations.slice(1).map((it) => ({ at: it.at, key: 'i' + it.n, node: <Event icon="book" at={it.at}>Claude wrote walkthrough #{it.n} at <span className="mono">{short(it.endSha)}</span>{it.model ? ` on ${it.model}` : ''}</Event> }))
   ].sort((a, b) => a.at.localeCompare(b.at))
   const kept = loaded.files.filter((f) => !f.excluded)

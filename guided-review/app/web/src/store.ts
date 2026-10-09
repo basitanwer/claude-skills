@@ -200,7 +200,9 @@ interface Store {
   materialize(): Promise<number | null>
   reload(): Promise<void>
   softReload(): void
-  toggleApprove(): Promise<void>
+  /** Approve this state, or withdraw the approval it has. `note`: what the reviewer wrote
+   *  for Claude Code with an approval; it goes with the request the approval makes. */
+  toggleApprove(note?: string): Promise<void>
   toggleArtifactApproval(path: string): Promise<void>
   retarget(ref: string): Promise<void>
 
@@ -790,12 +792,13 @@ export const useStore = create<Store>((set, get) => {
       reloadTimer = window.setTimeout(() => { reloadTimer = null; void get().reload() }, 200)
     },
 
-    async toggleApprove() {
+    async toggleApprove(note) {
       const was = get().loaded?.approved
       const id = await get().materialize()
       if (id == null) return
       try {
-        await (was ? api.unapprove(id) : api.approve(id))
+        // approved here, in the page: the session is told, and answers with a summary of the review
+        await (was ? api.unapprove(id) : api.approve(id, { notify: true, ...(note?.trim() ? { note: note.trim() } : {}) }))
         await get().reload()          // `approved` is the server's verdict on this exact surface
       } catch (e) { fail(e) }
     },
