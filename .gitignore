@@ -1,3 +1,4 @@
 node_modules/
 .DS_Store
 *.log
+hooks/*/.claude-plugin/types/

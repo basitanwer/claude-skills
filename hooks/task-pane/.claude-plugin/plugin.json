@@ -1,0 +1,6 @@
+{
+  "name": "task-pane",
+  "version": "0.1.0",
+  "description": "A side pane showing TASKS.md from the working directory, grouped by heading, kept up to date as it changes",
+  "types": "./types/index.d.ts"
+}

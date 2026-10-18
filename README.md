@@ -1,6 +1,10 @@
 # Claude Code skills
 
-Skills for [Claude Code](https://claude.com/claude-code). Each top-level folder is one skill.
+Skills and mods for [Claude Code](https://claude.com/claude-code). Each top-level folder is one skill; `hooks/` holds mods (function hooks).
+
+| Mod | What it does |
+|---|---|
+| [hooks/task-pane](hooks/task-pane/) | A side pane showing the session's own task list (a Markdown file), grouped by heading, kept current as it changes. `/tasks <path>` picks the file. |
 
 | Skill | What it does |
 |---|---|
