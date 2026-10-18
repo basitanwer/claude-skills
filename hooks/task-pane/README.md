@@ -24,15 +24,15 @@ ignored, so notes and comments can sit beside the tasks.
 
 Each session shows its own file, so several agents can each keep their own list.
 
-- `/tasks <path>` points this session at a file, anywhere in the project, and opens the pane.
-- `/tasks` opens the pane on the session's current file.
+- `/todo <path>` points this session at a file, anywhere in the project, and opens the pane.
+- `/todo` opens the pane on the session's current file.
 - Until a file is chosen, a session follows the first file it writes that is named `TASKS.md`
   or ends in `.tasks.md`.
 - With neither, it shows `TASKS.md` in the working directory.
 
 The pane re-reads the file after every tool call and every 3 seconds, so edits from an editor
 or another session show up too. Subagents have no pane of their own; point a session at their
-file with `/tasks <path>`.
+file with `/todo <path>`.
 
 ## Install
 

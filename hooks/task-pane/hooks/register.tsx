@@ -11,7 +11,7 @@ const EMPTY: TaskList = { title: 'Tasks', groups: [], isMissing: true }
 // Per session: each agent's session follows its own task file.
 const list = atom({ plugin: 'task-pane', key: 'list' } as const, EMPTY)
 const file = atom({ plugin: 'task-pane', key: 'file' } as const, DEFAULT_FILE)
-// True once the file was chosen with /tasks <path>; until then the session
+// True once the file was chosen with /todo <path>; until then the session
 // follows the first task file it writes.
 const isChosen = atom({ plugin: 'task-pane', key: 'isChosen' } as const, false)
 
@@ -53,8 +53,8 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'tasks',
-      description: 'Show this session’s task file in a side pane (/tasks <path> to choose it)',
+      name: 'todo',
+      description: 'Show this session’s task file in a side pane (/todo <path> to choose it)',
     })
     await refresh($)
     if (!(await read($, list)).isMissing) void $.ui.open({ id: PANE, title: 'Tasks' })
@@ -63,7 +63,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'tasks' }, async ($, e) => {
+  on('command.run', { command: 'todo' }, async ($, e) => {
     const path = e.args.trim()
     if (path !== '') await follow($, path, true).catch(() => undefined)
     else await refresh($).catch(() => undefined)
@@ -93,7 +93,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           <Text dimColor>No task file at {path}.</Text>
-          <Text dimColor>/tasks &lt;path&gt; points this session at one.</Text>
+          <Text dimColor>/todo &lt;path&gt; points this session at one.</Text>
         </Box>
       )
 
