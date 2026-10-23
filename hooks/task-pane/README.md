@@ -17,8 +17,11 @@ Plain Markdown. A `# Title`, `##` groups, and one line per task:
 - [!] Waiting on the copy
 ```
 
-`[ ]` to do, `[~]` in progress, `[x]` done, `[!]` waiting. Everything else in the file is
-ignored, so notes and comments can sit beside the tasks.
+`[ ]` to do, `[~]` in progress, `[x]` done, `[!]` waiting. An unindented `1.` line with no box
+is to do too, for lists that delete a line once it is done. Indented lines under a task carry on
+its text, so a task can wrap over several lines. `**bold**`, `` `code` `` and links are drawn,
+not shown raw. Everything else in the file is ignored, so notes and comments can sit beside
+the tasks.
 
 ## Which file a session shows
 

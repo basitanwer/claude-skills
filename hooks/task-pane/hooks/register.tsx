@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { TaskList, TaskState } from '../types'
-import { parseTasks } from './parse'
+import type { Task, TaskGroup, TaskList, TaskState } from '../types'
+import { inline, parseTasks } from './parse'
 
 const PANE = 'task-pane'
 const DEFAULT_FILE = 'TASKS.md'
@@ -25,9 +25,9 @@ const COLOR: Record<TaskState, 'text' | 'claude' | 'success' | 'warning'> = {
 
 const isTaskFile = (path: string) => /(^|\/)TASKS\.md$|\.tasks\.md$/i.test(path)
 
-let last = ''
-
-// Re-reads this session's file; redraws only when its text changed.
+// Re-reads this session's file; redraws only when its list changed. The
+// comparison is against the session's own list: the module is shared by every
+// session in the process, so a module variable would flip between their files.
 async function refresh($: EngineInterface) {
   const path = await read($, file)
   let text: string | undefined
@@ -36,10 +36,9 @@ async function refresh($: EngineInterface) {
   } catch {
     text = undefined
   }
-  const key = `${path}\u0000${text ?? '\u0000missing'}`
-  if (key === last) return
-  last = key
-  await update($, list, () => (text === undefined ? EMPTY : parseTasks(text)))
+  const next = text === undefined ? EMPTY : parseTasks(text)
+  if (JSON.stringify(next) === JSON.stringify(await read($, list))) return
+  await update($, list, () => next)
 }
 
 async function follow($: EngineInterface, path: string, chosen: boolean) {
@@ -49,8 +48,6 @@ async function follow($: EngineInterface, path: string, chosen: boolean) {
 }
 
 export const register: Register = on => {
-  last = ''
-
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'todo',
@@ -73,6 +70,10 @@ export const register: Register = on => {
 
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
+    // A subagent's call reads and writes from its own directory, often a worktree with
+    // an older copy of the task file; following or re-reading there would flip the
+    // pane between the two. The session's own loop and its clock keep the pane.
+    if (e.agentId !== undefined) return ran
     // A session that writes a task file of its own, and hasn't chosen one, follows it.
     const path = (e as { file_path?: unknown }).file_path
     if ((e.tool === 'Write' || e.tool === 'Edit') && typeof path === 'string' && isTaskFile(path)) {
@@ -97,29 +98,51 @@ export const register: Register = on => {
         </Box>
       )
 
-    const all = groups.flatMap(g => g.tasks)
-    const done = all.filter(t => t.state === 'done').length
+    // A list saved before sections existed has none; it is re-read on the next refresh.
+    const sectionsOf = (g: TaskGroup) => g.sections ?? []
+    const tasksOf = (g: TaskGroup) => [...g.tasks, ...sectionsOf(g).flatMap(s => s.tasks)]
+    const all = groups.flatMap(tasksOf)
+    const count = (tasks: Task[]) => `${tasks.filter(t => t.state === 'done').length}/${tasks.length}`
+    // The icon in its own column, so a long task wraps under its text, not under the icon.
+    const rows = (tasks: Task[]) =>
+      tasks.map(task => (
+        <Box flexDirection="row">
+          <Text color={COLOR[task.state]}>{ICON[task.state]} </Text>
+          <Box flexGrow={1} flexShrink={1}>
+            <Text dimColor={task.state === 'done'} wrap="wrap">
+              {inline(task.text).map(run =>
+                run.kind === 'bold' ? <Text bold>{run.text}</Text>
+                : run.kind === 'code' ? <Text color="suggestion">{run.text}</Text>
+                : run.text,
+              )}
+            </Text>
+          </Box>
+        </Box>
+      ))
 
     return (
       <Box flexDirection="column">
         <Text bold>{title}</Text>
         <Text dimColor>
-          {done} of {all.length} done · {path.split('/').pop()}
+          {all.filter(t => t.state === 'done').length} of {all.length} done · {path.split('/').pop()}
         </Text>
         {groups.map(group => (
           <Box flexDirection="column" marginTop={1}>
             {group.heading !== '' && (
               <Text bold>
-                {group.heading}{' '}
-                <Text dimColor>
-                  {group.tasks.filter(t => t.state === 'done').length}/{group.tasks.length}
-                </Text>
+                {group.heading} <Text dimColor>{count(tasksOf(group))}</Text>
               </Text>
             )}
-            {group.tasks.map(task => (
-              <Text dimColor={task.state === 'done'}>
-                <Text color={COLOR[task.state]}>{ICON[task.state]}</Text> {task.text}
-              </Text>
+            {rows(group.tasks)}
+            {sectionsOf(group).map(section => (
+              <Box flexDirection="column">
+                <Text dimColor bold>
+                  {section.heading} <Text dimColor>{count(section.tasks)}</Text>
+                </Text>
+                <Box flexDirection="column" paddingLeft={2}>
+                  {rows(section.tasks)}
+                </Box>
+              </Box>
             ))}
           </Box>
         ))}
