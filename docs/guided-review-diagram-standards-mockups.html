@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standard diagram mock-ups</title>
+<style>
+/* Layout: one reading column; each mock-up sits in a frame that looks like the review page's Guide pane, with an explanation panel under the drawing. */
+:root {
+  --bg: #f6f8fa; --panel: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0;
+  --changed: #9a6700; --changed-bg: #fff8c5; --new: #1a7f37; --new-bg: #dafbe1; --del: #cf222e; --del-bg: #ffebe9;
+  --plain-bg: #f6f8fa; --edge: #818b98; --accent: #0969da; --accent-bg: #ddf4ff;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d1117; --panel: #151b23; --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d;
+  --changed: #d29922; --changed-bg: #2b2212; --new: #3fb950; --new-bg: #12261e; --del: #f85149; --del-bg: #2d1416;
+  --plain-bg: #1b222b; --edge: #6e7781; --accent: #4493f8; --accent-bg: #121d2f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0d1117; --panel: #151b23; --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d;
+  --changed: #d29922; --changed-bg: #2b2212; --new: #3fb950; --new-bg: #12261e; --del: #f85149; --del-bg: #2d1416;
+  --plain-bg: #1b222b; --edge: #6e7781; --accent: #4493f8; --accent-bg: #121d2f; color-scheme: dark }
+
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); padding-inline: 16px; padding-block: 28px 64px; }
+.page { max-width: 1180px; margin-inline: auto; display: flex; flex-direction: column; gap: 44px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 19px; line-height: 1.3; margin: 0; text-wrap: balance; }
+h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+.lede { color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 14px; }
+ul.notes { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 76ch; }
+.frame { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+.frame-head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.vtitle { font-weight: 600; font-size: 15px; }
+.vsub { color: var(--muted); font-size: 13px; }
+.scroll { overflow-x: auto; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); align-items: center; }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 22px; height: 0; border-top: 2px solid var(--edge); display: inline-block; }
+.sw.new { border-color: var(--new); } .sw.changed { border-color: var(--changed); } .sw.removed { border-color: var(--del); border-top-style: dashed; }
+.sw.unconfirmed { border-top-style: dotted; } .sw.reply { border-top-style: dashed; }
+.tag { font-size: 10px; font-weight: 700; letter-spacing: .04em; border-radius: 4px; padding: 0 5px; line-height: 16px; display: inline-block; white-space: nowrap; }
+.tag.new { background: var(--new); color: var(--panel); } .tag.changed { background: var(--changed); color: var(--panel); }
+.tag.removed, .tag.refused { background: var(--del); color: var(--panel); } .tag.unconfirmed { border: 1px dotted var(--edge); color: var(--muted); line-height: 14px; }
+.tag.unchanged { display: none; }
+
+/* the plan strip */
+.plan { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.plan-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; font-size: 13.5px; }
+.plan-row > b { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.plan-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.plan-item { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.plan-item .kind { font-weight: 600; white-space: nowrap; }
+.plan-item .why { color: var(--muted); min-width: 0; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--new); margin-right: 6px; }
+.dot.off { background: transparent; border: 1.5px solid var(--edge); }
+.btn { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; background: var(--plain-bg); color: var(--fg); cursor: default; white-space: nowrap; }
+@media (max-width: 560px) { .plan-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* the explanation panel */
+.panel { border-top: 1px solid var(--line); padding: 12px 14px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 22px; background: var(--plain-bg); }
+.panel .ptitle { grid-column: 1 / -1; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panel h4 { margin: 0 0 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.panel div { min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.panel .where { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.hint { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 720px) { .panel { grid-template-columns: minmax(0, 1fr); } }
+.x { cursor: pointer; }
+.x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* sequence */
+.seq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); position: relative; min-width: 940px; row-gap: 16px; padding: 14px 0 20px; }
+.lanes { position: absolute; inset: 14px 0 0 0; display: grid; grid-template-columns: repeat(5, 1fr); pointer-events: none; }
+.lanes i { justify-self: center; width: 0; border-left: 1px dashed var(--line); }
+.part { grid-column: span 2; justify-self: center; width: 82%; z-index: 1; background: var(--plain-bg); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; text-align: center; }
+.part.changed { border-color: var(--changed); background: var(--changed-bg); } .part.new { border-color: var(--new); background: var(--new-bg); }
+.part b { display: block; font-size: 13.5px; } .part small { color: var(--muted); font-size: 11.5px; display: block; line-height: 1.3; }
+.msg { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; border-radius: 6px; padding: 2px 0; }
+.msg .lab { font-size: 13px; line-height: 1.3; text-align: center; background: var(--panel); padding: 0 6px; max-width: 94%; }
+.msg .n { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; border-radius: 9px; font-size: 11px; font-weight: 700; text-align: center; background: var(--edge); color: var(--panel); margin-right: 5px; }
+.msg.new .n { background: var(--new); } .msg.changed .n { background: var(--changed); }
+.msg .arrow { align-self: stretch; height: 0; border-top: 2px solid var(--edge); position: relative; }
+.msg .arrow::after { content: ""; position: absolute; right: -1px; top: -6px; border: 5px solid transparent; border-left: 9px solid var(--edge); border-right: 0; }
+.msg.rtl .arrow::after { right: auto; left: -1px; border-left: 0; border-right: 9px solid var(--edge); }
+.msg.new .arrow { border-color: var(--new); } .msg.new .arrow::after { border-left-color: var(--new); } .msg.new.rtl .arrow::after { border-right-color: var(--new); }
+.msg.changed .arrow { border-color: var(--changed); } .msg.changed .arrow::after { border-left-color: var(--changed); } .msg.changed.rtl .arrow::after { border-right-color: var(--changed); }
+.msg.reply .arrow { border-top-style: dashed; }
+.msg.unconfirmed .arrow { border-top-style: dotted; }
+.msg .ref { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel); padding: 0 6px; }
+.msg.self { align-items: flex-start; flex-direction: row; gap: 8px; }
+.msg.self .loop { flex: none; width: 34px; height: 30px; border: 2px solid var(--edge); border-left: 0; border-radius: 0 8px 8px 0; position: relative; margin-top: 2px; }
+.msg.self .loop::after { content: ""; position: absolute; left: -1px; bottom: -7px; border: 5px solid transparent; border-right: 9px solid var(--edge); border-left: 0; }
+.msg.self.new .loop { border-color: var(--new); } .msg.self.new .loop::after { border-right-color: var(--new); }
+.msg.self .txt { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.msg.self .lab { text-align: left; padding: 0; } .msg.self .ref { padding: 0; }
+.msg.self.left { flex-direction: row-reverse; } .msg.self.left .txt { align-items: flex-end; } .msg.self.left .lab { text-align: right; }
+.msg.self.left .loop { border-left: 2px solid var(--edge); border-right: 0; border-radius: 8px 0 0 8px; }
+.msg.self.left .loop::after { left: auto; right: -1px; border-right: 0; border-left: 9px solid var(--edge); }
+.msg.self.left.new .loop { border-color: var(--new); } .msg.self.left.new .loop::after { border-left-color: var(--new); border-right-color: transparent; }
+.msg.sel .lab, .msg.sel .ref { background: var(--accent-bg); }
+.msg.sel { outline: 1.5px solid var(--accent); outline-offset: 3px; }
+.frag { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 16px; border: 1px solid var(--edge); border-radius: 6px; padding: 30px 0 12px; position: relative; margin-inline: 10px; }
+.frag > .ftag { position: absolute; top: 0; left: 0; font-size: 12px; padding: 2px 10px; background: var(--plain-bg); border-right: 1px solid var(--edge); border-bottom: 1px solid var(--edge); border-radius: 6px 0 6px 0; z-index: 2; }
+.frag > .ftag b { font-family: var(--mono); margin-right: 6px; }
+
+/* boxes joined by drawn lines: state, er, deployment */
+.canvas { position: relative; min-width: 940px; padding: 26px 22px; }
+svg.wires { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+svg.wires path.w { fill: none; stroke: var(--edge); stroke-width: 1.8; pointer-events: stroke; cursor: pointer; }
+svg.wires path.hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+svg.wires path.w.new { stroke: var(--new); } svg.wires path.w.changed { stroke: var(--changed); }
+svg.wires path.w.removed, svg.wires path.w.refused { stroke: var(--del); stroke-dasharray: 6 4; }
+svg.wires path.w.unconfirmed { stroke-dasharray: 2 4; }
+svg.wires path.w.sel { stroke-width: 3.4; }
+svg.wires text { font: 11.5px var(--sans); fill: var(--fg); paint-order: stroke; stroke: var(--panel); stroke-width: 5px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; }
+svg.wires text.removed, svg.wires text.refused { fill: var(--del); }
+svg.wires text.new { fill: var(--new); } svg.wires text.changed { fill: var(--changed); }
+svg.wires .mk { fill: var(--edge); } svg.wires .mk.new { fill: var(--new); } svg.wires .mk.changed { fill: var(--changed); } svg.wires .mk.removed, svg.wires .mk.refused { fill: var(--del); }
+svg.wires .er { fill: none; stroke: var(--edge); stroke-width: 1.5; } svg.wires .er.o { fill: var(--panel); }
+.box { position: relative; z-index: 1; border: 1.5px solid var(--edge); border-radius: 8px; background: var(--plain-bg); padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.box.new { border-color: var(--new); background: var(--new-bg); } .box.changed { border-color: var(--changed); background: var(--changed-bg); }
+.box.unconfirmed { border-style: dotted; }
+.box.sel, .trow.sel { outline: 2px solid var(--accent); outline-offset: 2px; }
+.box .bt { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13.5px; line-height: 1.25; }
+.box .bt .grow { flex: 1; min-width: 0; }
+.box .bs { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.box .bn { font-size: 12.5px; line-height: 1.35; }
+.stat { font-family: var(--mono); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.add { color: var(--new); } .del { color: var(--del); }
+.ico { flex: none; width: 22px; height: 22px; color: var(--muted); }
+.corner { position: absolute; top: -10px; right: 8px; display: flex; gap: 6px; align-items: center; background: var(--panel); padding: 0 5px; border-radius: 4px; line-height: 18px; }
+.corner:empty { display: none; }
+
+/* state */
+.states { display: grid; grid-template-columns: 34px repeat(3, minmax(0, 1fr)); column-gap: 150px; row-gap: 110px; align-items: center; }
+.state { border-radius: 18px; text-align: center; align-items: center; padding: 10px 12px; }
+.start { width: 22px; height: 22px; border-radius: 50%; background: var(--fg); justify-self: center; position: relative; z-index: 1; }
+.end { box-shadow: 0 0 0 3px var(--panel), 0 0 0 4.5px var(--edge); }
+
+/* er */
+.er { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 250px; align-items: start; }
+.table { padding: 0; gap: 0; overflow: visible; }
+.table .th { display: flex; gap: 8px; align-items: center; padding: 7px 10px; font-weight: 600; font-size: 13.5px; border-bottom: 1.5px solid var(--changed); }
+.table .th .grow { flex: 1; }
+.trow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 2px 8px; align-items: baseline; padding: 5px 10px; border-top: 1px solid var(--line); font-size: 12.5px; background: var(--panel); }
+.trow:first-of-type { border-top: 0; }
+.trow.new { background: var(--new-bg); } .trow.changed { background: var(--changed-bg); }
+.trow .k { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.trow .cn { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
+.trow .ct { font-family: var(--mono); color: var(--muted); font-size: 11.5px; }
+.trow .why { grid-column: 2 / -1; color: var(--muted); font-size: 12px; line-height: 1.35; font-family: var(--sans); }
+.fold { padding: 6px 10px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--accent); background: var(--panel); border-radius: 0 0 7px 7px; }
+
+/* deployment */
+.dep { display: flex; flex-direction: column; gap: 70px; }
+.node { position: relative; border: 1.5px solid var(--edge); border-radius: 10px; padding: 30px 18px 18px; }
+.node > .nl { position: absolute; top: 6px; left: 12px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.node.vpc { border-style: dashed; grid-column: 2 / 4; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 130px; padding-top: 104px; }
+.region { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr); column-gap: 124px; row-gap: 70px; align-items: center; }
+.outside { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr); column-gap: 124px; padding-inline: 19px; }
+</style>
+</head><body>
+<div class="page"><header><h1>Standard diagrams for a review: the check, a sequence, a state machine</h1><p class="lede">A mock-up of the next three steps, drawn for review #13 (<span class="mono">HEAD~8</span> → <span class="mono">fb2fd7e</span>, the change that makes an approval reach Claude Code). Nothing is built. No code is shown anywhere: every element carries, in plain words, what it does and what this change did to it.</p></header><section><h2>1. The check: which diagrams does this change need?</h2><p>This strip sits on top of Visualize. The server reports what it can see in the files, the session decides, and what was left out is listed with its reason.</p><div class="frame"><div class="plan"><div class="plan-row"><b>Server saw</b><div class="plan-list"><div class="why" style="color:var(--fg)">15 files: page 5, server 1, the gr bridge 1, shared types 1, tests 1, docs 3, built bundle 3. No schema or migration files. No deployment files.</div></div></div><div class="plan-row"><b>Drawn</b><div class="plan-list"><div class="plan-item"><span class="kind"><i class="dot"></i>Change map</span><span class="why">always drawn first: what the change touched and how much</span></div><div class="plan-item"><span class="kind"><i class="dot"></i>Sequence</span><span class="why">the change crosses four parts: the page, the server, the gr bridge and the session</span></div><div class="plan-item"><span class="kind"><i class="dot"></i>State machine</span><span class="why">a request gets a new way to start and a new way to end</span></div></div></div><div class="plan-row"><b>Not drawn</b><div class="plan-list"><div class="plan-item"><span class="kind"><i class="dot off"></i>Database (er)</span><span class="why">no schema or migration files changed</span><span class="btn">Draw it anyway</span></div><div class="plan-item"><span class="kind"><i class="dot off"></i>Deployment</span><span class="why">no deployment files changed</span><span class="btn">Draw it anyway</span></div></div></div></div></div></section><section><h2>2. A sequence diagram</h2><p>UML sequence notation: the parts stand across the top, time runs down, each arrow is one message. Only parts stand on lifelines, never single functions; the function that is called is the small grey name under the arrow.</p><div class="frame view"><div class="frame-head"><div class="vtitle">Sequence diagram: one approval, from the button to the summary</div><div class="vsub">What happens at run time, in order, when the reviewer approves in the page with the note &quot;looks good&quot;.</div><div class="key"><span><i class="sw new"></i>new</span><span><i class="sw changed"></i>changed</span><span><i class="sw"></i>not changed</span><span><i class="sw removed"></i>removed or refused</span><span><i class="sw reply"></i>a reply (UML)</span><span><i class="sw unconfirmed"></i>not confirmed</span><span>Click anything for what it does and what the change did to it.</span></div></div><div class="scroll"><div class="seq"><div class="lanes"><i></i><i></i><i></i><i></i><i></i></div><div class="part unchanged"><b>Reviewer</b><small>a person</small></div><div class="part changed"><b>Review page</b><small>in the browser</small></div><div class="part changed"><b>Review server</b><small>local Node process</small></div><div class="part changed"><b>gr</b><small>the bridge to the session</small></div><div class="part unchanged"><b>Claude Code session</b><small>the reviewer&#x27;s agent</small></div><div class="msg x changed" tabindex="0" style="grid-column:2 / 4;grid-row:2" data-s="changed" data-t="1. Picks Approve in the Review menu and types a note" data-d="The menu where a review is finished: send comments, or approve." data-c="The note box used to work only when sending comments. Now a note can go with an approval, and it is kept if nobody was told." data-w="guided-review/app/web/src/screens/Review.tsx:373-456"><span class="lab"><span class="n">1</span>Picks Approve in the Review menu and types a note <span class="tag changed">±</span></span><span class="arrow"></span><span class="ref">ReviewMenu</span></div><div class="msg x new" tabindex="0" style="grid-column:4 / 6;grid-row:3" data-s="new" data-t="2. Says: approved, tell Claude Code, here is the note" data-d="The page asks the server to record the approval of exactly this state of the code." data-c="The call now carries two extras: a flag that says the session should be told, and the note. Before, it carried nothing." data-w="guided-review/app/web/src/store.ts:799-812"><span class="lab"><span class="n">2</span>Says: approved, tell Claude Code, here is the note <span class="tag new">NEW</span></span><span class="arrow"></span><span class="ref">toggleApprove → approve</span></div><div class="msg self x new sel" tabindex="0" style="grid-column:6 / 9;grid-row:4" data-s="new" data-t="3. Records the approval and makes one waiting request for a summary" data-d="Stores the approval. If this state was not approved already, it also creates a request of a new kind, approved, holding the commit and the note." data-c="The request is new. One approval makes at most one request: approving the same state twice does not ask for a second summary." data-w="guided-review/app/server/main.mjs:468-490"><span class="loop"></span><span class="txt"><span class="lab"><span class="n">3</span>Records the approval and makes one waiting request for a summary <span class="tag new">NEW</span></span><span class="ref">approve</span></span></div><div class="msg x new rtl reply" tabindex="0" style="grid-column:4 / 6;grid-row:5" data-s="new" data-t="4. Answers with the request it made" data-d="The reply names the request, so the page knows that somebody was told." data-c="New. When no request was made, the page says so and keeps the note the reviewer typed." data-w="guided-review/app/server/main.mjs:489"><span class="lab"><span class="n">4</span>Answers with the request it made <span class="tag new">NEW</span></span><span class="arrow"></span><span class="ref">approve (result)</span></div><div class="msg x unchanged rtl" tabindex="0" style="grid-column:6 / 8;grid-row:6" data-s="unchanged" data-t="5. Claims the waiting request" data-d="The listening session&#x27;s bridge asks the server for work the reviewer has queued." data-c="Not changed for an approval. A reply in an approval&#x27;s thread is now handed over together with which approval it belongs to." data-w="guided-review/app/server/main.mjs:611-658"><span class="lab"><span class="n">5</span>Claims the waiting request </span><span class="arrow"></span><span class="ref">requestTake</span></div><div class="msg x new" tabindex="0" style="grid-column:8 / 10;grid-row:7" data-s="new" data-t="6. Prints one event: what was approved, the review in numbers, what to do next" data-d="Turns the request into one line the session reads. It counts the review as the page shows it: files viewed, comments and how each ended, bug findings, which parts of the review pass were done and on which model." data-c="All of this is new for an approval. The numbers exist so that the summary states facts and invents nothing." data-w="guided-review/scripts/gr.mjs:745-768, 676-720"><span class="lab"><span class="n">6</span>Prints one event: what was approved, the review in numbers, what to do next <span class="tag new">NEW</span></span><span class="arrow"></span><span class="ref">requestEvent, approvalFacts</span></div><div class="msg self x new left" tabindex="0" style="grid-column:7 / 10;grid-row:8" data-s="new" data-t="7. Writes a summary of about ten lines, facts only" data-d="The session follows the skill&#x27;s instructions: say what was approved, what was looked at, what is still open, what was not covered. For a branch it ends by asking about the pull request." data-c="A new section of the instructions. Nothing goes to GitHub without the reviewer&#x27;s explicit yes." data-w="guided-review/SKILL.md:93-119"><span class="loop"></span><span class="txt"><span class="lab"><span class="n">7</span>Writes a summary of about ten lines, facts only <span class="tag new">NEW</span></span><span class="ref">instructions, not code</span></span></div><div class="msg x unchanged rtl" tabindex="0" style="grid-column:8 / 10;grid-row:9" data-s="unchanged" data-t="8. Runs gr answer with the summary" data-d="The ordinary way a session answers a question from the page." data-c="Not changed. What is new is that an approval is completed this way and no other." data-w="guided-review/scripts/gr.mjs:1462"><span class="lab"><span class="n">8</span>Runs gr answer with the summary </span><span class="arrow"></span><span class="ref">gr answer</span></div><div class="msg x changed rtl" tabindex="0" style="grid-column:6 / 8;grid-row:10" data-s="changed" data-t="9. Posts the summary as the answer to the request" data-d="Stores the summary as Claude Code&#x27;s message and finishes the request." data-c="It used to accept answers to questions only. Now it also accepts the answer to an approval, and tells the reviewer that Claude Code summarized the review." data-w="guided-review/app/server/main.mjs:698-717"><span class="lab"><span class="n">9</span>Posts the summary as the answer to the request <span class="tag changed">±</span></span><span class="arrow"></span><span class="ref">messagePost</span></div><div class="msg x unconfirmed rtl" tabindex="0" style="grid-column:4 / 6;grid-row:11" data-s="unconfirmed" data-t="10. The summary appears under the approval, in the Conversation" data-d="The page draws the approval, the summary and any replies as one thread." data-c="The thread is new. How the page learns that the summary arrived was not read for this drawing, so this arrow is marked not confirmed." data-w="guided-review/app/web/src/components/comments.tsx:57-190"><span class="lab"><span class="n">10</span>The summary appears under the approval, in the Conversation <span class="tag unconfirmed">not confirmed</span></span><span class="arrow"></span><span class="ref">ApprovalThread</span></div><div class="frag" style="grid-row:12"><span class="ftag"><b>opt</b>the reviewer replies to the summary</span><div class="msg x changed" tabindex="0" style="grid-column:4 / 6;grid-row:1" data-s="changed" data-t="11. Sends the reply as a follow-up in the approval&#x27;s thread" data-d="A reply to the summary travels like a follow-up question." data-c="A thread could only start with a question. Now an approval can start one too." data-w="guided-review/app/server/main.mjs:536-588, 288-294"><span class="lab"><span class="n">11</span>Sends the reply as a follow-up in the approval&#x27;s thread <span class="tag changed">±</span></span><span class="arrow"></span><span class="ref">requestCreate, threadRoot</span></div><div class="msg x new" tabindex="0" style="grid-column:8 / 10;grid-row:2" data-s="new" data-t="12. Event says whether that approval still stands, was withdrawn, or no longer matches the code" data-d="A reply may be the reviewer&#x27;s yes for the pull request. So the session is told what the approval is worth at that moment." data-c="New. When the approval was withdrawn or the code changed, the event says to post nothing to GitHub." data-w="guided-review/scripts/gr.mjs:647-662"><span class="lab"><span class="n">12</span>Event says whether that approval still stands, was withdrawn, or no longer matches the code <span class="tag new">NEW</span></span><span class="arrow"></span><span class="ref">approvalNow, approvalThread</span></div></div><div class="frag" style="grid-row:13"><span class="ftag"><b>opt</b>the reviewer withdraws the approval before the summary is written</span><div class="msg x new" tabindex="0" style="grid-column:4 / 6;grid-row:1" data-s="new" data-t="13. Withdraws the approval" data-d="Removes the approval of this state." data-c="It now also looks for a summary request that is still open for that approval." data-w="guided-review/app/server/main.mjs:491-502"><span class="lab"><span class="n">13</span>Withdraws the approval <span class="tag new">NEW</span></span><span class="arrow"></span><span class="ref">unapprove</span></div><div class="msg x new" tabindex="0" style="grid-column:6 / 8;grid-row:2" data-s="new" data-t="14. Cancels the request and tells the session to stop" data-d="A summary nobody has written yet is no longer owed." data-c="New. The session that had claimed the request is told at once." data-w="guided-review/app/server/main.mjs:307-311"><span class="lab"><span class="n">14</span>Cancels the request and tells the session to stop <span class="tag new">NEW</span></span><span class="arrow"></span><span class="ref">cancel</span></div></div></div></div><div class="panel"><div class="ptitle"><span class="pt"></span><span class="ptag tag"></span></div><div><h4>What it does</h4><span class="pd"></span></div><div><h4>What this change did</h4><span class="pc"></span></div><div><h4>Where</h4><span class="pw where"></span></div></div></div><ul class="notes"><li><strong>Plain words on every arrow.</strong> The label says what is said, not which function says it.</li><li><strong>The overlay is on the messages.</strong> Green is a message this change adds, amber one it changes, grey one that was already there.</li><li><strong>The boxed parts</strong> are UML's <span class="mono">opt</span>: they happen only in the case named in the corner.</li><li><strong>One thing the mock-up showed.</strong> You decided that what git cannot confirm is drawn dashed. In a sequence diagram a dashed arrow already means a reply. So here "not confirmed" is dotted, with a tag (message 10).</li></ul></section><section><h2>3. A state machine</h2><p>UML state notation: rounded boxes are states, arrows are what moves a thing from one to the next, the dot is where it starts, a ringed state is an end. In the test review this was drawn as a call graph of twelve functions.</p><div class="frame view"><div class="frame-head"><div class="vtitle">State machine: the life of a request for a summary</div><div class="vsub">What states the request made by an approval can be in, and what moves it between them.</div><div class="key"><span><i class="sw new"></i>new</span><span><i class="sw changed"></i>changed</span><span><i class="sw"></i>not changed</span><span><i class="sw removed"></i>removed or refused</span><span>Click anything for what it does and what the change did to it.</span></div></div><div class="scroll"><div class="canvas" style="padding-top:86px"><svg class="wires"></svg><div class="states"><span id="s0" class="start" style="grid-column:1;grid-row:1" title="start"></span><div id="s1" class="box state x new " tabindex="0" style="grid-column:2;grid-row:1" data-s="new" data-t="Waiting" data-d="The request sits in the queue until a listening Claude Code session takes it." data-c="New for approvals: an approval made in the page now starts here." data-w="guided-review/app/server/main.mjs:481-485"><div class="bt"><span>Waiting</span><span class="tag new">NEW</span></div><div class="bs mono">pending</div><div class="bn">A summary is owed. Nobody has picked it up yet.</div></div><div id="s2" class="box state x changed " tabindex="0" style="grid-column:3;grid-row:1" data-s="changed" data-t="Being written" data-d="The session that claimed the request owns it until it answers, fails, or is told to stop." data-c="From here an approval can now end in only three ways. Finishing it as plain done is refused." data-w="guided-review/app/server/main.mjs:611-658"><div class="bt"><span>Being written</span><span class="tag changed">±</span></div><div class="bs mono">running</div><div class="bn">A session has it and is writing the summary.</div></div><div id="s3" class="box state x changed end" tabindex="0" style="grid-column:4;grid-row:1" data-s="changed" data-t="Summarized" data-d="The request is finished and the reviewer can reply to the summary." data-c="An approval reaches this state only by its answer, so done always means a summary exists." data-w="guided-review/app/server/main.mjs:698-717"><div class="bt"><span>Summarized</span><span class="tag changed">±</span></div><div class="bs mono">done</div><div class="bn">The summary is in the Conversation.</div></div><div id="s4" class="box state x changed end" tabindex="0" style="grid-column:3;grid-row:2" data-s="changed" data-t="Cancelled" data-d="The reviewer cancelled the summary, or took the approval back." data-c="Withdrawing the approval now leads here too, with the reason approval withdrawn." data-w="guided-review/app/server/main.mjs:307-311"><div class="bt"><span>Cancelled</span><span class="tag changed">±</span></div><div class="bs mono">cancelled</div><div class="bn">No summary is owed any more.</div></div><div id="s5" class="box state x unchanged end" tabindex="0" style="grid-column:4;grid-row:2" data-s="unchanged" data-t="Failed" data-d="The session reports why it could not finish." data-c="Not changed. It is the one other way out besides the answer." data-w="guided-review/app/server/main.mjs:686-697"><div class="bt"><span>Failed</span></div><div class="bs mono">failed</div><div class="bn">No summary could be written; the reason is shown.</div></div></div><i class="link x" hidden data-from="s0" data-to="s1" data-kind="new" data-label="you approve|in the page" data-a="r" data-b="l" data-s="new" data-t="you approve in the page" data-d="Pressing Approve in the Review menu creates the request." data-c="New: before this change an approval made no request." data-w="guided-review/app/server/main.mjs:468-490"></i><i class="link x" hidden data-from="s1" data-to="s2" data-kind="plain" data-label="a listening|session claims it" data-a="r" data-b="l" data-s="unchanged" data-t="a listening session claims it" data-d="gr listen hands the request to the session." data-c="Not changed." data-w="guided-review/app/server/main.mjs:611-658"></i><i class="link x sel" hidden data-from="s2" data-to="s3" data-kind="changed" data-label="gr answer:|the summary" data-a="r" data-b="l" data-s="changed" data-t="gr answer: the summary" data-d="The session posts its summary as the answer." data-c="This is now the only way an approval is completed." data-w="guided-review/app/server/main.mjs:698-717"></i><i class="link x" hidden data-from="s2" data-to="s3" data-kind="refused" data-label="gr done, gr annotate:|refused" data-a="t:0.75" data-b="t:0.25" data-bend="0.8" data-s="refused" data-t="gr done and gr annotate are refused" data-d="Two other commands that finish other kinds of request." data-c="New guard: for an approval both are refused, with a message naming gr answer. Without it an approval could read as summarized with no summary there." data-w="guided-review/app/server/main.mjs:299-301, 689, 722"></i><i class="link x" hidden data-from="s2" data-to="s5" data-kind="plain" data-label="gr fail" data-a="b:0.85" data-b="t:0.3" data-s="unchanged" data-t="gr fail" data-d="The session says no summary can be written, and why." data-c="Not changed." data-w="guided-review/app/server/main.mjs:686-697"></i><i class="link x" hidden data-from="s2" data-to="s4" data-kind="changed" data-label="cancelled, or|approval withdrawn" data-a="b:0.4" data-b="t:0.6" data-s="changed" data-t="Cancelled, or approval withdrawn, while being written" data-d="The reviewer stops the summary. The session is told at once." data-c="Withdrawing the approval is the new cause; cancelling existed." data-w="guided-review/app/server/main.mjs:491-502, 589-597"></i><i class="link x" hidden data-from="s1" data-to="s4" data-kind="changed" data-label="cancelled, or approval|withdrawn, before pickup" data-a="b:0.5" data-b="l:0.5" data-s="changed" data-t="Cancelled, or approval withdrawn, before anyone picked it up" data-d="Nothing was claimed, so nobody needs to be told." data-c="Withdrawing the approval is the new cause." data-w="guided-review/app/server/main.mjs:491-502"></i></div></div><div class="panel"><div class="ptitle"><span class="pt"></span><span class="ptag tag"></span></div><div><h4>What it does</h4><span class="pd"></span></div><div><h4>What this change did</h4><span class="pc"></span></div><div><h4>Where</h4><span class="pw where"></span></div></div></div><ul class="notes"><li><strong>The red dashed arrow is a path this change closes:</strong> finishing an approval as plain done is refused.</li><li><strong>Six boxes replace twelve,</strong> and each says in a sentence what it means for the reviewer.</li></ul></section></div>
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  function pt(el, side, R) {
+    var r = el.getBoundingClientRect(), p = (side || 'r').split(':'), k = p[1] === undefined ? 0.5 : parseFloat(p[1]);
+    var x = r.left - R.left, y = r.top - R.top;
+    if (p[0] === 'r') return { x: x + r.width, y: y + r.height * k, nx: 1, ny: 0 };
+    if (p[0] === 'l') return { x: x, y: y + r.height * k, nx: -1, ny: 0 };
+    if (p[0] === 't') return { x: x + r.width * k, y: y, nx: 0, ny: -1 };
+    return { x: x + r.width * k, y: y + r.height, nx: 0, ny: 1 };
+  }
+  function mk(tag, attrs, parent) { var n = document.createElementNS(NS, tag); for (var k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+  function defs(svg) {
+    var d = mk('defs', {}, svg);
+    ['plain', 'new', 'changed', 'removed', 'refused', 'unconfirmed'].forEach(function (k) {
+      var m = mk('marker', { id: 'ar-' + k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, d);
+      mk('path', { d: 'M0 0L10 5L0 10z', 'class': 'mk ' + k }, m);
+    });
+    // crow's foot ends: the table is at x = 16
+    var one = mk('marker', { id: 'er-one', viewBox: '0 0 16 12', refX: 16, refY: 6, markerWidth: 16, markerHeight: 12, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, d);
+    mk('path', { d: 'M8 1V11M12 1V11', 'class': 'er' }, one);
+    var zo = mk('marker', { id: 'er-zero-one', viewBox: '0 0 20 12', refX: 20, refY: 6, markerWidth: 20, markerHeight: 12, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, d);
+    mk('circle', { cx: 6, cy: 6, r: 3.5, 'class': 'er o' }, zo); mk('path', { d: 'M14 1V11', 'class': 'er' }, zo);
+    var zm = mk('marker', { id: 'er-zero-many', viewBox: '0 0 22 12', refX: 22, refY: 6, markerWidth: 22, markerHeight: 12, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, d);
+    mk('circle', { cx: 6, cy: 6, r: 3.5, 'class': 'er o' }, zm); mk('path', { d: 'M10 6L22 0.5M10 6L22 6M10 6L22 11.5', 'class': 'er' }, zm);
+  }
+  function bez(a, c1, c2, b, t) { var u = 1 - t; return { x: u*u*u*a.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*b.x, y: u*u*u*a.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*b.y }; }
+  function wire(canvas) {
+    var svg = canvas.querySelector('svg.wires'); if (!svg) return;
+    var R = canvas.getBoundingClientRect();
+    svg.setAttribute('width', R.width); svg.setAttribute('height', R.height); svg.setAttribute('viewBox', '0 0 ' + R.width + ' ' + R.height);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    defs(svg);
+    canvas.querySelectorAll('i.link').forEach(function (l) {
+      var A = canvas.querySelector('#' + l.dataset.from), B = canvas.querySelector('#' + l.dataset.to); if (!A || !B) return;
+      var kind = l.dataset.kind || 'plain', a, b, c1, c2;
+      if (A === B) { a = pt(A, 't:0.42', R); b = pt(A, 't:0.86', R); c1 = { x: a.x, y: a.y - 62 }; c2 = { x: b.x, y: b.y - 62 }; }
+      else {
+        a = pt(A, l.dataset.a, R); b = pt(B, l.dataset.b, R);
+        var d = Math.max(30, Math.hypot(b.x - a.x, b.y - a.y) * 0.38) * (parseFloat(l.dataset.bend) || 1);
+        c1 = { x: a.x + a.nx * d, y: a.y + a.ny * d }; c2 = { x: b.x + b.nx * d, y: b.y + b.ny * d };
+      }
+      var dd = 'M' + a.x + ' ' + a.y + 'C' + c1.x + ' ' + c1.y + ',' + c2.x + ' ' + c2.y + ',' + b.x + ' ' + b.y;
+      var at = { d: dd, 'class': 'w ' + kind + (l.classList.contains('sel') ? ' sel' : '') };
+      if (l.dataset.start) at['marker-start'] = 'url(#er-' + l.dataset.start + ')';
+      at['marker-end'] = l.dataset.end ? 'url(#er-' + l.dataset.end + ')' : 'url(#ar-' + kind + ')';
+      var p = mk('path', at, svg);
+      var hit = mk('path', { d: dd, 'class': 'hit' }, svg);
+      hit.addEventListener('click', function () { select(l); });
+      if (l.dataset.label) {
+        var m = bez(a, c1, c2, b, parseFloat(l.dataset.at) || 0.5), lines = l.dataset.label.split('|'); m.y += parseFloat(l.dataset.dy) || 0;
+        var t = mk('text', { x: m.x, y: m.y - (lines.length - 1) * 7 + 4, 'class': kind }, svg);
+        lines.forEach(function (s, i) { var ts = mk('tspan', { x: m.x, dy: i ? 14 : 0 }, t); ts.textContent = s; });
+      }
+    });
+  }
+  function fill(view, el) {
+    var p = view.querySelector('.panel'); if (!p) return;
+    var st = el.dataset.s || 'unchanged', words = { 'new': 'NEW', changed: 'CHANGED', removed: 'REMOVED', refused: 'REFUSED', unconfirmed: 'NOT CONFIRMED', unchanged: '' };
+    p.querySelector('.pt').textContent = el.dataset.t || '';
+    var tg = p.querySelector('.ptag'); tg.className = 'ptag tag ' + st; tg.textContent = words[st] || '';
+    p.querySelector('.pd').textContent = el.dataset.d || '';
+    p.querySelector('.pc').textContent = el.dataset.c || '';
+    p.querySelector('.pw').textContent = el.dataset.w || '';
+  }
+  function select(el) {
+    var view = el.closest('.view'); if (!view) return;
+    view.querySelectorAll('.x.sel').forEach(function (n) { n.classList.remove('sel'); });
+    el.classList.add('sel'); fill(view, el);
+    var c = el.closest('.canvas') || view.querySelector('.canvas'); if (c) wire(c);
+  }
+  function all() { document.querySelectorAll('.canvas').forEach(wire); }
+  document.addEventListener('click', function (e) { var x = e.target.closest && e.target.closest('.x'); if (x && x.tagName !== 'I') select(x); });
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('x')) { e.preventDefault(); select(e.target); } });
+  function boot() { document.querySelectorAll('.view').forEach(function (v) { var s = v.querySelector('.x.sel'); if (s) fill(v, s); }); all(); }
+  window.addEventListener('load', boot); window.addEventListener('resize', all);
+  if (window.ResizeObserver) { var ro = new ResizeObserver(all); window.addEventListener('load', function () { document.querySelectorAll('.canvas').forEach(function (c) { ro.observe(c); }); }); }
+  if (document.readyState !== 'loading') boot(); else document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+</body></html>
