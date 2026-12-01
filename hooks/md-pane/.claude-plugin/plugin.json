@@ -1,0 +1,14 @@
+{
+  "name": "md-pane",
+  "version": "0.1.0",
+  "description": "A side pane that reads a Markdown file rendered by mdp, redrawn as the file changes",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "binary": {
+      "type": "string",
+      "title": "mdp binary",
+      "description": "The mdp to run: a name on PATH or a full path. It needs the --spans mode.",
+      "default": "mdp"
+    }
+  }
+}

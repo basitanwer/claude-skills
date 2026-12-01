@@ -4,7 +4,8 @@ Skills and mods for [Claude Code](https://claude.com/claude-code). Each top-leve
 
 | Mod | What it does |
 |---|---|
-| [hooks/task-pane](hooks/task-pane/) | A side pane showing the session's own task list (a Markdown file), grouped by heading, kept current as it changes. `/tasks <path>` picks the file. |
+| [hooks/task-pane](hooks/task-pane/) | A side pane showing the session's own task list (a Markdown file), grouped by heading, kept current as it changes. `/todo <path>` picks the file. |
+| [hooks/md-pane](hooks/md-pane/) | A side pane that reads a Markdown file rendered by [mdp](https://github.com/basitanwer/mdp), redrawn as it changes. `/md <path>` opens one; `/md` follows the files Claude writes. |
 
 | Skill | What it does |
 |---|---|
