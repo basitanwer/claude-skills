@@ -41,11 +41,11 @@ For one session:
 claude --plugin-dir ~/claude-skills/hooks/md-pane
 ```
 
-or for every session, in the `env` block of `~/.claude/settings.json` (folders are
+or for every session, in the `env` block of `~/.claude/settings.json` (more folders are
 separated by `:`):
 
 ```json
-{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "~/claude-skills/hooks/task-pane:~/claude-skills/hooks/md-pane" } }
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "~/claude-skills/hooks/md-pane" } }
 ```
 
 ## Developing
